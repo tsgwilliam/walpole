@@ -247,13 +247,6 @@
 .walpole-pocket-stage{width:100%;padding:0 0 16px;box-sizing:border-box;isolation:isolate}
 #walpole-pocket{margin-inline:auto;width:min(100%,398px);background:transparent;--pad:clamp(14px,4.2cqw,18px)}
 #walpole-pocket .almanac{width:100%;overflow:hidden;background:var(--paper);outline:1px solid #24363a40;border-radius:23px;box-shadow:0 7px 24px #12242917,0 0 0 4px #172b2c}
-#walpole-pocket .sampler{display:flex;align-items:center;justify-content:space-between;background:var(--paper);margin:4px 0 14px;gap:0;padding:0 5px;border-radius:14px;box-shadow:0 0 0 1px #263c392e}
-#walpole-pocket .sampler button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;line-height:1;position:relative;isolation:isolate;font-size:13px;min-width:44px;padding:0 9px;white-space:nowrap}
-#walpole-pocket .sampler button[aria-pressed=true]{color:var(--paper)}
-#walpole-pocket .sampler button[aria-pressed=true]:before{content:"";position:absolute;z-index:-1;inset:6px 0;border-radius:10px;background:var(--sea)}
-#walpole-pocket .sampler .demo{color:var(--red)}
-#walpole-pocket .sampler .demo[aria-pressed=true]:before{background:var(--red)}
-#walpole-pocket .sampler svg{width:15px;height:16px}
 #walpole-pocket .mast{padding:11px var(--pad) 10px}
 #walpole-pocket .brand{gap:8px}
 #walpole-pocket .seal{width:40px}
@@ -274,7 +267,6 @@
 #walpole-pocket .banner:hover{color:#fff7eb}
 #walpole-pocket .flag-word{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 5px;background:var(--paper);color:#8e2817;border-radius:2px}
 #walpole-pocket .banner>span:last-child{margin-left:auto;font-size:19px}
-#walpole-pocket .demo-text{background:#efdac7;color:var(--red);padding:9px 10px;font-size:13px;margin-top:10px}
 #walpole-pocket[data-flag=true] .chapters button[data-tab=water]{color:#9f2d1b;font-weight:600}
 #walpole-pocket[data-flag=true] .chapters button[data-tab=water]:before{content:"! ";font-family:var(--mono)}
 #walpole-pocket .angles{gap:2px;padding:0 9px 0 var(--pad);font-size:13px}
@@ -316,8 +308,6 @@
 #walpole-pocket :is(.wind-close,.try){font-size:13px}
 #walpole-pocket button[disabled]{opacity:.68}
 @container(max-width:365px){
- #walpole-pocket .sampler button{font-size:12px;padding-inline:5px;gap:3px}
- #walpole-pocket .sampler .demo svg{width:13px}
  #walpole-pocket .seal{width:32px}
  #walpole-pocket .brand{gap:5px}
  #walpole-pocket .brand>div>span{font-size:12px}
@@ -343,7 +333,6 @@
 }
 @media(max-width:469px){
  #walpole-pocket .almanac{outline:0;box-shadow:none;border-radius:0}
- #walpole-pocket .sampler{box-shadow:none;border-bottom:1px solid var(--line);margin:0;border-radius:0;background:#ece8dc}
  #walpole-pocket{width:100%}
  .walpole-pocket-stage{padding:0}
 }
@@ -351,7 +340,6 @@
 #walpole-pocket .immediate .trend{color:var(--sea)}
 #walpole-pocket .immediate .reading b{font-variant-numeric:lining-nums tabular-nums}
 #walpole-pocket .event-clock{min-width:87px}
-#walpole-pocket .sampler button:disabled{opacity:1}
 #walpole-pocket .wind-tools{border-bottom:1px solid var(--line)}
 #walpole-pocket .extra-weather summary{min-height:44px}
 #walpole-pocket .hour-row button{min-height:44px}

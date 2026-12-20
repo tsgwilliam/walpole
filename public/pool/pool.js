@@ -1434,11 +1434,10 @@ function title(){
   let ref=minutes(data.at);set('#wb-date',fmtDate(ref));
   set('#wb-updated',(failed?'Saved ':live?'Updated ':'As at ')+shortTime(data.at));
   q('.offline').hidden=!failed;
-  shortcuts();
   q('.credits').replaceChildren(
     p('Tide predictions come from Margate station 0103, 1.8 km away. Heights use Chart Datum (CD). The pool model puts the overflow slots at 3.35 m and the wall at 3.50 m. Waves and local sea levels can change the timing.'),
     p('Tide retrieved '+when(minutes(data.tideAt))+' · Weather model '+when(minutes(data.weatherAt))+' · Marine model '+when(minutes(data.seaAt))+'. All times are local to Margate.'),
-    p('The sunrise view shows five minutes after sunrise. The red flag represents Environment Agency advice against bathing at Walpole Bay. The demo is illustrative.'),
+    p('The red flag shows Environment Agency advice against bathing at Walpole Bay. If the latest check fails, the last warning stays visible.'),
     p('The animation illustrates predicted conditions. Check the water, signs and access at the beach before entering.')
   )
 }
@@ -1624,7 +1623,6 @@ function visit(m){
 }
 function goNow(){
   state.now=true;state.run=false;state.wind=null;state.windOpen=false;firstPlay=true;
-  if(example){example=false;signal()}
   state.m=current();select(forMinute(state.m));pos=E.position(state.m);paint()
 }
 all('button,summary,a,input[type=range]').forEach(el=>el.classList.add('cursor-interaction'));
@@ -1717,7 +1715,7 @@ if(live){
   document.addEventListener('visibilitychange',sync)
 }
 // Advisory time is independent of forecast playback, wind tests and the log.
-let report=data.advice,querying=false,example=false;
+let report=data.advice,querying=false;
 const validReport=r=>r?.site==='ukj4210-12630'&&typeof r.active==='boolean'&&Number.isFinite(r.at)&&Array.isArray(r.reasons);
 function advisoryState(){
   if(!validReport(report)||report.at>(live?Date.now()/1000:data.at)+60)return 'unknown';
@@ -1726,18 +1724,13 @@ function advisoryState(){
 }
 function signal(){
   const a=advisoryState(),warning=a==='advisory'||a==='previous';
-  if(warning)example=false;
-  q('.demo').disabled=warning;
-  set('.demo span',warning?'EA alert':'Alert demo');
-  pressed(q('.demo'),example);
-  root.dataset.flag=String(warning||example);
+  root.dataset.flag=String(warning);
   root.dataset.advice=a;
-  q('.banner').hidden=!(warning||example);
-  q('.demo-text').hidden=!example;
+  q('.banner').hidden=!warning;
   const time=validReport(report)?day(minutes(report.at))+' at '+shortTime(report.at):'';
-  const label=a==='previous'?'Last alert':example?'Demo':live?'EA alert':'Saved';
+  const label=a==='previous'?'Last alert':live?'EA alert':'Saved';
   set('.flag-word',label);
-  set('.flag-caption',a==='previous'?'Check bathing advice':(example?'Water quality · avoid bathing':'Advice against bathing'));
+  set('.flag-caption',a==='previous'?'Check bathing advice':'Advice against bathing');
   set('.quality-state',a==='advisory'?(live?'Avoid bathing':'Saved warning'):a==='previous'?'Check latest':'Unconfirmed');
   set('.advice-copy',a==='advisory'?'The Environment Agency advised against bathing at Walpole Bay when checked on '+time+'. '+report.reasons.join(' · ')+'.':
     a==='previous'?'The last available check on '+time+' showed advice against bathing. The latest status is unavailable.':
@@ -1791,35 +1784,9 @@ function phoneData(d){
   }
   set('.sky-label',weather(d.code)+' · '+d.air.toFixed(1)+'°C');
   q('.forecast-ink').hidden=state.view===2;
-  for(const b of all('[data-scene]'))pressed(b,b.dataset.scene==='now'?state.now:!state.now&&!state.run&&Number(b.dataset.minute)===Math.round(state.m));
   set('.back-now',forecast()?'Now':'At '+shortTime(data.at));
   canvas.setAttribute('aria-label',canvas.getAttribute('aria-label')+' '+weather(d.code)+'. '+Math.round(d.cloud)+'% cloud. '+(root.dataset.flag==='true'?q('.banner').getAttribute('aria-label'):''))
 }
-function shortcuts(){
-  const now=current(),last= models.at(-1).end;
-  const nextHour=h=>data.weather.map(row=>minutes(row[0])).find(m=>m>=now&&m<=last&&clock(m)===h);
-  const dawn=data.sun.map(pair=>Math.round(minutes(pair[0]))+5).find(m=>m>now&&m<=last);
-  const choices={sun:dawn,noon:nextHour('12:00'),night:nextHour('00:00')};
-  set('[data-scene=now]',forecast()?'Now':shortTime(data.at));
-  for(const b of all('[data-scene]')){
-    const key=b.dataset.scene,m=choices[key];
-    b.hidden=key!=='now'&&m==null;
-    if(m!=null){b.dataset.minute=String(m);b.setAttribute('aria-label',(key==='sun'?'Five minutes after sunrise':b.textContent)+' · '+when(m))}
-    b.onclick=()=>{
-      if(state.view===2)state.view=0;
-      if(key==='now'){state.tab='today';goNow();display()}
-      else visit(m)
-    }
-  }
-}
-q('.demo').onclick=()=>{
-  if(q('.demo').disabled)return;
-  example=!example;
-  state.windOpen=false;
-  if(state.tab!=='today')changeTab('today');
-  else{signal();paint()}
-  set('.sr',example?'Example only. Water quality alert.':q('.advice-copy').textContent)
-};
 if(live){
   window.addEventListener('advice-ready',event=>{
     const value=event.detail;
