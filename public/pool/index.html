@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f1e6">
+  <meta name="description" content="Tides, wind, sea temperature and bathing advice at Walpole Bay Tidal Pool in Margate.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Walpole Bay">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <title>Walpole Bay Tidal Pool · Margate</title>
+  <style>
+    #splash{padding:80px 16px;text-align:center;color:#172b2c;font:14px/1.5 "Helvetica Neue",Arial,sans-serif}
+    #splash h1{margin:4px 0 9px;font:38px Georgia,serif;letter-spacing:-.05em}
+    #retry{margin:15px auto;background:#172b2c;color:#f6f1e6;padding:13px 24px;border:none;font:14px Arial}
+    [hidden]{display:none!important}
+    body{margin:0;background:#e5e2d9}
+    main{margin:auto}
+    button,summary,a{cursor:pointer}
+    @media(max-width:470px){body{background:#f6f1e6}}
+  </style>
+<link rel="stylesheet" href="/pool/style.css">
+<link rel="icon" href="/icons/icon-192.png">
+</head>
+<body>
+<main>
+<div id="splash">
+  <svg viewBox="0 0 74 55" width="74" height="55" fill="none" aria-hidden="true">
+    <path d="M12 28a25 25 0 0 1 50 0M16 28a21 21 0 0 1 42 0" stroke="#a83320"/>
+    <path d="M20 28a17 17 0 0 1 34 0z" fill="#a83320"/>
+    <path d="M19 18h36m-36 4h36m-36 4h36" stroke="#f6f1e6"/>
+    <path d="M7 34q8-5 15 0t15 0t15 0t15 0M10 39q7-5 14 0t14 0t14 0t12 0M16 44q6-4 11 0t11 0t11 0t10 0M25 49q6-4 12 0t12 0" stroke="currentColor" stroke-width="1.8"/>
+  </svg>
+  <h1>Walpole Bay</h1>
+  <div id="waiting" role="status">Checking the tide and forecast…</div>
+  <button id="retry" hidden>Try again</button>
+  <noscript>Enable JavaScript to see the live forecast.</noscript>
+</div>
+<div class="walpole-pocket-stage">
+<div id="walpole-pocket" hidden>
+  <div class="sampler" aria-label="Preview times and warning example">
+    <button data-scene="now">Now</button><button data-scene="sun">Sunrise</button><button data-scene="noon">Noon</button><button data-scene="night">Night</button>
+    <button class="demo" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 18V2M3 3c6-4 8 3 14 0v9c-6 3-8-4-14 0" fill="currentColor"/></svg><span>Alert demo</span></button>
+  </div>
+  <article class="almanac" aria-label="Walpole Bay tidal pool">
+    <header class="mast">
+      <div class="brand">
+        <svg class="seal" aria-hidden="true" viewBox="0 0 64 64">
+          <defs><clipPath id="wb-sun"><circle cx="32" cy="28" r="17"/></clipPath></defs>
+          <g fill="none" stroke="currentColor" stroke-width="1.1">
+            <path d="M5 32a27 27 0 0 1 54 0M8 32a24 24 0 0 1 48 0M11 32a21 21 0 0 1 42 0"/>
+            <path d="M15 32a17 17 0 1 1 34 0z" fill="currentColor"/>
+            <path d="M11 19h42M11 22h42M11 25h42M11 28h42M11 31h42" stroke="var(--paper)" stroke-width=".85" clip-path="url(#wb-sun)"/>
+            <path d="M1 35q8-5 16 0t16 0t16 0t14 0M3 40q7-5 15 0t15 0t15 0t13 0M6 45q6-5 14 0t14 0t14 0t10 0M11 50q6-4 12 0t12 0t12 0t6 0M20 55q6-4 12 0t12 0" stroke="var(--ink)" stroke-width="1.7"/>
+          </g>
+        </svg>
+        <div><h2>Walpole Bay</h2><span>Tidal Pool <i>·</i> Margate<span class="county">, Kent</span></span></div>
+      </div>
+      <div class="dateline"><span id="wb-date"></span><div class="edition"><span id="wb-updated"></span><button type="button" class="refresh cursor-interaction" aria-label="Refresh conditions">↻</button></div></div>
+    </header>
+    <nav class="chapters" aria-label="Walpole Bay">
+      <button data-tab="today" aria-pressed="true">Conditions</button>
+      <button data-tab="plan" aria-pressed="false">Next 24h</button>
+      <button data-tab="water" aria-pressed="false">Water &amp; access</button>
+      <button data-tab="book" aria-pressed="false">Logbook</button>
+    </nav>
+    <div class="offline" role="alert" hidden>Update failed. Showing saved forecasts. Check the official sources for current advice.</div>
+    <section data-sheet="today" aria-label="Conditions">
+      <div class="spread">
+        <section class="picture">
+          <div class="scene-wrap"><button class="plate" aria-label="Send a ripple across the pool"><canvas width="1100" height="560" class="scene" role="img" aria-label="Walpole Bay"></canvas></button>
+            <div class="forecast-ink"><span class="air-symbol" aria-hidden="true"></span><span class="sky-label"></span></div>
+            <button class="banner" data-page="water" hidden><span class="flag-word"></span><span class="flag-caption"></span><span aria-hidden="true">→</span></button>
+          </div>
+          <div class="angles" aria-label="Animation">
+            <div class="angles-left">
+              <button data-view="0" aria-pressed="true">Section <span>3×</span></button>
+              <button data-view="1" aria-pressed="false">Clifftop</button>
+              <button data-view="2" aria-pressed="false">Wind map</button>
+            </div>
+            <div class="transport">
+              <button class="speed" aria-label="Slow motion" aria-pressed="false">1×</button>
+              <button class="pause" aria-label="Pause waves"></button>
+            </div>
+          </div>
+        </section>
+          <section class="wind-tools" hidden>
+            <div class="wind-sample"><span></span><button type="button" class="wind-close">Close −</button></div>
+            <div class="wind-picks" aria-label="Wind from"><button data-wind="forecast">Forecast</button><button data-wind="calm">Calm</button><button data-wind="0">N</button><button data-wind="90">E</button><button data-wind="180">S</button><button data-wind="270">W</button></div>
+            <label class="test-speed">Test wind <input aria-label="Wind speed in metres per second" type="range" min="0" max="16" step=".1"></label>
+            <p>Test wind changes the drawing. Offshore figures stay on the forecast.</p>
+          </section>
+        <section class="immediate" aria-label="Swim conditions">
+            <div class="reading"><div class="r-label"><span data-icon="sea"></span>Sea</div><b class="sea"></b><small class="sea-note"></small></div>
+            <div class="reading"><div class="r-label"><span data-icon="wind"></span><span class="wind-name">Wind</span></div><b class="wind"></b><small class="gust"></small></div>
+            <div class="reading"><div class="r-label"><span data-icon="tide"></span>Tide</div><b class="tide-level"></b><small class="trend"></small></div>
+        </section>
+        <section class="tide">
+          <div class="event"><div class="event-main"><h3 class="mode"></h3></div><div class="event-clock"><span class="kicker moment"></span><time class="clock"></time></div></div>
+          <div class="next"></div>
+          <small class="earlier-tide" hidden>Earlier tide heights are estimated from the published tide turns.</small>
+          <div class="curve">
+            <svg aria-hidden="true" class="profile"></svg>
+            <input class="scrub" type="range" step="1" aria-label="Selected tide time">
+          </div>
+          <div class="stops"><button data-stop="start">Low tide<small></small></button><button data-stop="spill">Waterfall<small></small></button><button data-stop="high">High tide<small></small></button><button data-stop="end">Low tide<small></small></button></div>
+          <div class="tide-actions"><button class="play ink-button"></button><button class="back-now rule-button"></button><button class="try" aria-expanded="false">Try wind +</button></div>
+        </section>
+          <button class="alert-link" data-page="water"><span class="warning-icon" aria-hidden="true"></span><span><b>Check water &amp; access</b><small class="notice-copy">Water quality unknown · Winter works</small></span><span class="right-arrow" aria-hidden="true">↗</span></button>
+        <details class="extra-weather">
+          <summary>Weather, waves &amp; daylight</summary>
+          <section class="right">
+          <div class="rail-head"><span class="kicker conditions-title">At the bay</span><span class="light-label"></span></div>
+          <div class="readings">
+            <div class="reading"><div class="r-label"><span data-icon="air"></span>Air</div><b class="air"></b><small class="feels"></small></div>
+            <div class="reading"><div class="r-label"><span data-icon="waves"></span>Offshore waves</div><b class="waves"></b><small class="period"></small></div>
+          </div>
+          <div class="weather">
+            <div class="line"><span class="weather-title"></span><span class="rain"></span></div>
+            <div class="line"><span class="wind-direction"></span><span class="cloud-cover"></span></div>
+          </div>
+          <div class="light">
+            <div class="line"><span><span data-icon="sunrise"></span>Sunrise</span><b class="dawn"></b></div>
+            <div class="line"><span><span data-icon="sunset"></span>Sunset</span><b class="dusk"></b></div>
+            <div class="line"><span><span data-icon="moon"></span><span class="moon-phase"></span></span><b class="moon-light"></b></div>
+          </div>
+          <details class="more"><summary>More about these conditions</summary><div class="weather-detail"></div></details>
+          </section>
+        </details>
+      </div>
+    </section>
+    <section data-sheet="plan" aria-label="Forecast" class="inset" hidden>
+      <div class="folio"><div><span class="kicker forecast-date"></span><h3>The next 24 hours</h3></div><button data-page="today" class="rule-button">Back to pool</button></div>
+      <p class="intro">Choose a tide or an hour to see it in the animation. The wall times are estimates. Waves can cross earlier.</p>
+      <div class="schedule"></div><button class="show-times" aria-expanded="false" hidden>All tide times +</button>
+      <div class="hour-head"><h4>Hourly forecast</h4><div class="switch"><button data-step="3" aria-pressed="true">3 hr</button><button data-step="1" aria-pressed="false">1 hr</button></div></div>
+      <div class="hours"></div>
+      <p class="fine">UK local time. Tide heights are metres above Chart Datum. Wind is in m/s. Sea temperature and waves are modelled offshore.</p>
+      <button class="cross-link" data-page="water">Check bathing advice and pool access <span aria-hidden="true">↗</span></button>
+    </section>
+    <section data-sheet="water" aria-label="Water and access" class="inset" hidden>
+      <div class="folio"><div><span class="kicker water-date"></span><h3>Before you swim</h3></div><button class="rule-button" data-page="today">Back to pool</button></div>
+      <div class="bulletin">
+        <section>
+          <h4>Water quality <em class="quality-state"></em></h4>
+          <div class="demo-text" hidden>Example only. The flag and red notice demonstrate how an advisory would appear.</div>
+          <p class="advice-copy"></p>
+          <p>The advisory covers Walpole Bay beach. Water quality inside the pool is unconfirmed. Check both services and local signs.</p>
+          <div class="links">
+            <a href="https://riversandseaswatch.southernwater.co.uk/">Rivers and Seas Watch</a>
+            <a href="https://environment.data.gov.uk/bwq/profiles/profile.html?site=ukj4210-12630">Environment Agency Swimfo</a>
+          </div>
+          <p class="muted">Walpole Bay was rated <a href="https://www.gov.uk/government/publications/bathing-waters-in-england-compliance-reports/bathing-water-classifications-2026">Good in 2026</a>. This annual classification can’t tell you about today’s water.</p>
+          <details class="monitors"><summary>Nearby storm overflows</summary><div class="outfalls"></div></details>
+          <div class="rain24"></div>
+        </section>
+        <section>
+          <h4>Pool access <em>Unconfirmed</em></h4>
+          <p class="works">Thanet Council plans to close the pool for three to four weeks of winter maintenance. Dates depend on tides and weather. Check local signs before entering.</p>
+          <div class="links">
+            <a class="council" href="https://www.thanet.gov.uk/temporary-parking-permit-scheme-launches-for-walpole-bay-promenade/">Council notice</a>
+            <a href="https://www.visitthanet.co.uk/attractions/walpole-bay-tidal-pool/">Beach facilities</a>
+          </div>
+          <p class="oil">The council warned on 2 December 2026 that sand could hide small oil deposits. <a href="https://www.thanet.gov.uk/beaches-from-viking-bay-to-ramsgate-main-sands-reopen-following-oil-pollution-incident/">Avoid touching oil.</a></p>
+          <p>There are no lifeguards or public toilets at the pool. Keep off the slippery walls. When the sea covers them, currents can carry swimmers beyond the pool.</p>
+          <div class="links"><a href="https://www.google.com/maps/search/?api=1&amp;query=Walpole%20Bay%20Tidal%20Pool%2C%20Margate%2C%20Kent">Find the pool</a></div>
+        </section>
+      </div>
+      <section class="cold">
+        <span class="kicker cold-label"></span><h4 class="cold-title"></h4>
+        <p>Swim with someone, plan your exit and enter slowly. If you get into difficulty, float on your back and steady your breathing.</p>
+        <a href="https://rnli.org/water-safety/choose-your-activity/open-water-swimming">RNLI swimming guidance</a> · <a href="https://rnli.org/water-safety/know-the-risks/cold-water-shock">Cold water shock</a>
+      </section>
+      <p class="emergency">In an emergency at the coast, call <strong>999</strong> and ask for the <strong>Coastguard</strong>.</p>
+    </section>
+    <section data-sheet="book" aria-label="Swim log" class="inset" hidden>
+      <div class="folio"><div><span class="kicker">Walpole Bay · Personal notes</span><h3>Swim logbook</h3></div><button class="rule-button" data-page="today">Back to pool</button></div>
+      <div class="bulletin">
+        <section>
+          <h4>What did you see?</h4>
+          <p class="fine storage-note"></p>
+          <form class="log">
+            <label>Time observed in Margate<input type="datetime-local" name="seen" required></label>
+            <div class="pair">
+              <label>Wall<select name="wall"><option value="">Unsure</option><option>Exposed</option><option>Waves lapping over</option><option>Waterfall</option><option>Covered</option></select></label>
+              <label>Where<select name="place"><option>Beach steps</option><option>Inside pool</option><option>East wall</option><option>West wall</option><option>Seaward wall</option><option>Clifftop</option></select></label>
+            </div>
+            <label>Measured pool temperature (°C)<input type="number" name="temp" step=".1" min="-2" max="45" placeholder="Optional" inputmode="decimal"></label>
+            <label>Notes<textarea name="details" maxlength="500" rows="3" placeholder="Water, wind or anything unusual"></textarea></label>
+            <p class="log-error" role="alert"></p>
+            <button class="ink-button" type="button">Save note</button>
+          </form>
+        </section>
+        <section><h4>Your entries</h4><div class="entries" aria-live="polite"></div></section>
+      </div>
+    </section>
+    <footer class="colophon">
+      <details><summary>Sources &amp; how it works</summary>
+        <div class="credits"></div>
+        <p><a href="https://environment.data.gov.uk/doc/bathing-water-quality/advice-against-bathing/bathing-water/ukj4210-12630/situations.json">Environment Agency bathing advice</a> · <a href="https://open-meteo.com/en/docs">Open-Meteo weather</a></p>
+        <p><a href="https://easytide.admiralty.co.uk/?PortID=0103">ADMIRALTY EasyTide</a> · <a href="https://open-meteo.com/en/docs/marine-weather-api">Open-Meteo &amp; Copernicus Marine</a> · <a href="https://www.arcgis.com/home/item.html?id=7f5ee61ab15d4c79a3f708ccf448a810">Southern Water monitors</a></p>
+        <p>Terrain © Environment Agency 2022, OGL v3.0. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Ink and paper design inspired by Kem’s Tributary for Glitch Cat Club.</p>
+      </details>
+      <span>51°23′ N &nbsp; 1°24′ E</span>
+    </footer>
+    <div class="sr" role="status" aria-live="polite"></div>
+  </article>
+</div>
+</div>
+<script src="/pool/pool.js"></script></main></body></html>
