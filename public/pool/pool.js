@@ -1267,6 +1267,7 @@ const set=(sel,v)=>{const a=q(sel);if(a.textContent!==String(v))a.textContent=v}
 const tag=(type,cl,t)=>{let el=document.createElement(type);if(cl)el.className=cl;if(t!=null)el.textContent=t;return el};
 const p=t=>tag('p','',t),pressed=(b,v)=>b.setAttribute('aria-pressed',String(v));
 const E=window.TidalInk,canvas=q('.scene'),plate=document.createElement('canvas'),motion=matchMedia('(prefers-reduced-motion: reduce)');
+const desktop=matchMedia('(min-width:900px)');
 const live=typeof window.WalpoleReadings==='function';
 const limited=(x,a,b)=>Math.min(b,Math.max(a,x));
 let data=window.WalpoleInputs,model,models=[],zero=0,idx=-1,failed=live&&!window.WalpoleReady,busy=false;
@@ -1417,9 +1418,26 @@ function details(d){
     p('The diagram shows relative wind exposure. Waves and shelter are estimates. The animation cannot show local currents or safe swimming depths.')
   )
 }
+// Show the next sunrise on the wide sheet, using the same forecast as the planner.
+function sunriseForecast(){
+  const button=q('.next-sun');
+  const dawn=desktop.matches && data.sun.map(([t])=>Math.round(minutes(t))+5)
+    .find(m=>m>current() && m<=models.at(-1).end);
+  button.hidden=!Number.isFinite(dawn);
+  if(button.hidden)return;
+  const selected=idx;
+  select(forMinute(dawn));
+  const d=E.conditions(dawn);
+  set('.sun-when','Sunrise + 5 min · '+fmtDate(dawn,{weekday:'short'})+' '+clock(dawn));
+  set('.sun-wall',wall(d));
+  set('.sun-expect',d.sea.toFixed(1)+'°C offshore · '+d.from+' '+d.wind.toFixed(1)+' m/s');
+  button.onclick=()=>visit(dawn);
+  select(selected)
+}
 function title(){
+  sunriseForecast();
   let ref=minutes(data.at);set('#wb-date',fmtDate(ref));
-  set('#wb-updated',(failed?'Saved ':live?'Updated ':'As at ')+shortTime(data.at));
+  set('#wb-updated',(failed?'Saved ':live?'Updated ':'As at ')+shortTime(data.at)+(desktop.matches?' '+model.zone(ref):''));
   q('.offline').hidden=!failed;
   q('.credits').replaceChildren(
     p('Tide predictions come from Margate station 0103, 1.8 km away. Heights use Chart Datum (CD). The pool model puts the overflow slots at 3.35 m and the wall at 3.50 m. Waves and local sea levels can change the timing.'),
@@ -1430,7 +1448,7 @@ function title(){
 }
 function update(announce=false){
   if(state.tab==='today'){
-    const d=E.conditions(state.m,state.now);assessment(d);details(d);phoneData(d);
+    const d=E.conditions(state.m,state.now);assessment(d);details(d);conditionSummary(d);
     if(announce)set('.sr',day(d.m)+' '+q('.clock').textContent+'. '+wall(d)+'. '+q('.next').textContent)
   }
 }
@@ -1729,14 +1747,15 @@ const symbols={
   snow:'<path d="M12 2v20M3 7l18 10M3 17 21 7M8 4l4 4 4-4M8 20l4-4 4 4"/>',
   storm:'<path d="M14 2 4 14h7l-1 8 10-13h-7Z"/>'
 };
-function phoneData(d){
+function conditionSummary(d){
   const mode=state.now?forecast()?'Now':'Saved':d.m<current()?'Earlier':'Forecast';
-  set('.moment',mode+' · '+day(d.m));
-  set('.sea-note','Offshore model');
+  const wide=desktop.matches,rising=tendency(d);
+  set('.moment',mode+' · '+day(d.m)+(wide?' · '+rising:''));
+  set('.height',d.tide.toFixed(2)+' m CD');
+  set('.sea-note',wide?'Offshore model · '+data.distance+' km':'Offshore model');
   q('.sea').setAttribute('aria-label','Sea surface temperature '+d.sea.toFixed(1)+'°C modelled '+data.distance+' kilometres away');
-  set('.gust',d.from+' · gust '+d.gust.toFixed(1));
+  set('.gust',d.from+' · gust '+d.gust.toFixed(1)+(wide?' m/s':''));
   statistic('.tide-level',d.tide.toFixed(2),' m');
-  const rising=tendency(d);
   q('.tide-level').setAttribute('aria-label',d.tide.toFixed(2)+' metres above Chart Datum');
   set('.trend',(rising==='Rising'?'↗ ':rising==='Falling'?'↘ ':'')+rising);
   q('.immediate [data-icon=tide] svg').style.transform=rising==='Falling'?'scaleY(-1)':'none';
@@ -1763,6 +1782,30 @@ if(live){
   setInterval(checkAdvice,61000)
 }
 
+// Reuse the same readings, links and animation at both widths. Moving the
+// weather panel out of its disclosure leaves the phone's open state intact.
+function arrangeConditions(){
+  const panel=q('.right'),details=q('.extra-weather'),alert=q('.alert-link');
+  const sea=q('.sea').closest('.reading'),wind=q('.wind').closest('.reading');
+  if(desktop.matches){
+    details.before(panel);
+    panel.prepend(alert);
+    q('.readings').prepend(sea);
+    q('.waves').closest('.reading').before(wind);
+    q('.event-main').prepend(q('.moment'))
+  }else{
+    details.before(alert);
+    details.append(panel);
+    q('.immediate').prepend(sea,wind);
+    q('.event-clock').prepend(q('.moment'))
+  }
+}
+if(desktop.matches)arrangeConditions();
+desktop.addEventListener('change',()=>{
+  arrangeConditions();
+  title();
+  if(state.tab==='today')paint(false,false)
+});
 motion.addEventListener('change',()=>{if(motion.matches){state.paused=true;state.run=false;update()}});
 new ResizeObserver(()=>{if(state.tab==='today'){curve();render()}}).observe(root);
 if(window.IntersectionObserver)new IntersectionObserver(items=>{visible=items[0].isIntersecting;if(visible)render()}).observe(canvas);

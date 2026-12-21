@@ -87,7 +87,7 @@
             <div class="reading"><div class="r-label"><span data-icon="tide"></span>Tide</div><b class="tide-level"></b><small class="trend"></small></div>
         </section>
         <section class="tide">
-          <div class="event"><div class="event-main"><h3 class="mode"></h3></div><div class="event-clock"><span class="kicker moment"></span><time class="clock"></time></div></div>
+          <div class="event"><div class="event-main"><h3 class="mode"></h3></div><div class="event-clock"><span class="kicker moment"></span><time class="clock"></time><span class="height wide-only"></span></div></div>
           <div class="next"></div>
           <small class="earlier-tide" hidden>Earlier tide heights are estimated from the published tide turns.</small>
           <div class="curve">
@@ -95,7 +95,7 @@
             <input class="scrub" type="range" step="1" aria-label="Selected tide time">
           </div>
           <div class="stops"><button data-stop="start">Low tide<small></small></button><button data-stop="spill">Waterfall<small></small></button><button data-stop="high">High tide<small></small></button><button data-stop="end">Low tide<small></small></button></div>
-          <div class="tide-actions"><button class="play ink-button"></button><button class="back-now rule-button"></button></div>
+          <div class="tide-actions"><button class="play ink-button"></button><button class="back-now rule-button"></button><button class="more-tides wide-only" data-page="plan">Next 24h <span aria-hidden="true">→</span></button></div>
         </section>
           <button class="alert-link" data-page="water"><span class="warning-icon" aria-hidden="true"></span><span><b>Check water &amp; access</b><small class="notice-copy">Water quality unknown · Winter works</small></span><span class="right-arrow" aria-hidden="true">↗</span></button>
         <details class="extra-weather">
@@ -116,6 +116,7 @@
             <div class="line"><span><span data-icon="moon"></span><span class="moon-phase"></span></span><b class="moon-light"></b></div>
           </div>
           <details class="more"><summary>More about these conditions</summary><div class="weather-detail"></div></details>
+          <button class="next-sun wide-only" hidden><span><span class="kicker sun-when"></span><b class="sun-wall"></b><small class="sun-expect"></small></span><span aria-hidden="true">→</span></button>
           </section>
         </details>
       </div>

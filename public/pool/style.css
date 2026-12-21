@@ -144,7 +144,7 @@
 #walpole-pocket .colophon{flex-wrap:wrap;gap:2px 12px;border-top:1px solid var(--ink);padding:2px var(--pad) 6px;font:11px/1.5 var(--mono);color:var(--muted)}
 #walpole-pocket .colophon summary{font:12px var(--sans)}
 #walpole-pocket .colophon details[open]{width:100%;padding-bottom:10px}
-@container(max-width:865px){
+@media (width < 900px){
   #walpole-pocket .next-sun{width:auto;margin-block:0 15px;padding:11px 0}
   #walpole-pocket .spread{grid-template-columns:1fr;grid-template-areas:"art" "alert" "tide" "panel";grid-template-rows:auto}
   #walpole-pocket .right{display:contents}
@@ -229,8 +229,28 @@
 @container(max-width:680px){
   #walpole-pocket .schedule button:nth-child(odd){border-left:none;padding-left:0}
 }
-.walpole-pocket-stage{width:100%;padding:0 0 16px;box-sizing:border-box;isolation:isolate}
-#walpole-pocket{margin-inline:auto;width:min(100%,398px);background:transparent;--pad:clamp(14px,4.2cqw,18px)}
+#walpole-pocket .scene-wrap{position:relative;isolation:isolate}
+#walpole-pocket .forecast-ink{display:flex;align-items:center;gap:6px;position:absolute;bottom:10px;left:12px;font:12px/1.2 var(--sans);padding:5px 9px 5px 7px;background:#fcf7e9ee;color:var(--ink);pointer-events:none;border-radius:4px;box-shadow:0 0 0 .7px #30484436}
+#walpole-pocket .air-symbol svg{width:20px;height:20px;display:block;color:var(--sea)}
+#walpole-pocket[data-flag=true] .forecast-ink{bottom:auto;top:10px;left:10px}
+#walpole-pocket .banner{position:absolute;bottom:0;width:100%;display:flex;align-items:center;gap:9px;min-height:44px;padding:6px var(--pad);background:#9f2d1bf7;color:#fffbef;font-size:14px;text-align:left}
+#walpole-pocket .banner:hover{color:#fff7eb}
+#walpole-pocket .flag-word{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 5px;background:var(--paper);color:#8e2817;border-radius:2px}
+#walpole-pocket .banner>span:last-child{margin-left:auto;font-size:19px}
+#walpole-pocket[data-flag=true] .chapters button[data-tab=water]{color:#9f2d1b;font-weight:600}
+#walpole-pocket[data-flag=true] .chapters button[data-tab=water]:before{content:"! ";font-family:var(--mono)}
+#walpole-pocket .forecast-ink{max-width:62%}
+#walpole-pocket .plate{touch-action:pan-y}
+#walpole-pocket .plate:disabled{opacity:1;cursor:default}
+.walpole-pocket-stage{box-sizing:border-box;isolation:isolate}
+#walpole-pocket{margin-inline:auto}
+#walpole-pocket .almanac{background:var(--paper)}
+
+/* One column on phones and small tablets. */
+@media (width < 900px){
+#walpole-pocket .wide-only{display:none}
+.walpole-pocket-stage{width:100%;padding:0 0 16px}
+#walpole-pocket{width:min(100%,398px);background:transparent;--pad:clamp(14px,4.2cqw,18px)}
 #walpole-pocket .almanac{width:100%;overflow:hidden;background:var(--paper);outline:1px solid #24363a40;border-radius:23px;box-shadow:0 7px 24px #12242917,0 0 0 4px #172b2c}
 #walpole-pocket .mast{padding:11px var(--pad) 10px}
 #walpole-pocket .brand{gap:8px}
@@ -244,16 +264,6 @@
 #walpole-pocket .chapters{gap:0;justify-content:space-between}
 #walpole-pocket .chapters button{font-size:13px;min-height:44px}
 #walpole-pocket .spread{display:block}
-#walpole-pocket .scene-wrap{position:relative;isolation:isolate}
-#walpole-pocket .forecast-ink{display:flex;align-items:center;gap:6px;position:absolute;bottom:10px;left:12px;font:12px/1.2 var(--sans);padding:5px 9px 5px 7px;background:#fcf7e9ee;color:var(--ink);pointer-events:none;border-radius:4px;box-shadow:0 0 0 .7px #30484436}
-#walpole-pocket .air-symbol svg{width:20px;height:20px;display:block;color:var(--sea)}
-#walpole-pocket[data-flag=true] .forecast-ink{bottom:auto;top:10px;left:10px}
-#walpole-pocket .banner{position:absolute;bottom:0;width:100%;display:flex;align-items:center;gap:9px;min-height:44px;padding:6px var(--pad);background:#9f2d1bf7;color:#fffbef;font-size:14px;text-align:left}
-#walpole-pocket .banner:hover{color:#fff7eb}
-#walpole-pocket .flag-word{font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;font-weight:600;padding:3px 5px;background:var(--paper);color:#8e2817;border-radius:2px}
-#walpole-pocket .banner>span:last-child{margin-left:auto;font-size:19px}
-#walpole-pocket[data-flag=true] .chapters button[data-tab=water]{color:#9f2d1b;font-weight:600}
-#walpole-pocket[data-flag=true] .chapters button[data-tab=water]:before{content:"! ";font-family:var(--mono)}
 #walpole-pocket .angles{gap:2px;padding:0 9px 0 var(--pad);font-size:13px}
 #walpole-pocket .angles-left{gap:clamp(10px,4cqw,17px)}
 #walpole-pocket .angles button{min-height:44px}
@@ -324,11 +334,56 @@
 #walpole-pocket .event-clock{min-width:87px}
 #walpole-pocket .extra-weather summary{min-height:44px}
 #walpole-pocket .hour-row button{min-height:44px}
-#walpole-pocket .forecast-ink{max-width:62%}
-#walpole-pocket .plate{touch-action:pan-y}
-#walpole-pocket .plate:disabled{opacity:1;cursor:default}
 @container(max-width:340px){
  #walpole-pocket .chapters button{font-size:11.5px}
  #walpole-pocket .angles-left{gap:10px}
  #walpole-pocket .angles button{font-size:11.5px}
+}
+}
+
+/* Give a tablet or narrow laptop window the full single-column sheet. */
+@media (600px <= width < 900px){
+  .walpole-pocket-stage{padding:0}
+  #walpole-pocket{width:100%;--pad:clamp(20px,4vw,32px)}
+  #walpole-pocket .almanac{outline:0;box-shadow:none;border-radius:0}
+  #walpole-pocket .mast{padding-block:15px}
+  #walpole-pocket h2{font-size:41px}
+  #walpole-pocket .seal{width:52px}
+  #walpole-pocket .readings{grid-template-columns:1fr 1fr;gap:0 16px}
+  #walpole-pocket .immediate .reading+.reading{padding-left:var(--pad)}
+  #walpole-pocket .curve{height:88px}
+}
+
+/* The original almanac grid, with the live sky and bathing advisory. */
+@media (min-width:900px){
+  body{background:#e9e4d6}
+  .walpole-pocket-stage{max-width:1150px;margin:auto;box-shadow:0 2px 12px #392b1410}
+  #walpole-pocket :is(.immediate,.extra-weather){display:none}
+  #walpole-pocket .more-tides{margin-left:auto;color:var(--red);font-size:13px;min-height:39px}
+  #walpole-pocket .forecast-ink{left:20px;bottom:16px;font-size:13px}
+  #walpole-pocket .more p{overflow-wrap:anywhere}
+  #walpole-pocket .line .cloud-cover{font:12px var(--mono)}
+}
+@media (width > 1150px){
+  body{padding-block:clamp(0px,calc((100vh - 970px)/2),26px)}
+}
+
+/* Keep the tide times visible on shorter laptop screens. */
+@media (min-width:900px) and (max-height:860px){
+  #walpole-pocket .mast{padding-block:10px}
+  #walpole-pocket .seal{width:50px}
+  #walpole-pocket h2{font-size:41px}
+  #walpole-pocket .brand>div>span{font-size:15px;margin-top:2px}
+  #walpole-pocket .chapters button{min-height:39px}
+  #walpole-pocket .angles button{min-height:38px}
+  #walpole-pocket .tide{padding-block:10px 14px}
+  #walpole-pocket .event-main h3{font-size:31px;margin-top:2px}
+  #walpole-pocket .clock{font-size:28px}
+  #walpole-pocket .next{margin-top:3px}
+  #walpole-pocket .curve{height:74px;margin-top:4px}
+  #walpole-pocket .tide-actions{margin-top:7px}
+  #walpole-pocket .reading{padding-block:11px}
+  #walpole-pocket .alert-link{padding-block:11px}
+  #walpole-pocket .weather,#walpole-pocket .light{padding-block:7px}
+  #walpole-pocket .next-sun{padding-block:10px;margin-top:6px}
 }
