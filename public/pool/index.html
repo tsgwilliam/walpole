@@ -81,15 +81,9 @@
             </div>
           </div>
         </section>
-          <section class="wind-tools" hidden>
-            <div class="wind-sample"><span></span><button type="button" class="wind-close">Close −</button></div>
-            <div class="wind-picks" aria-label="Wind from"><button data-wind="forecast">Forecast</button><button data-wind="calm">Calm</button><button data-wind="0">N</button><button data-wind="90">E</button><button data-wind="180">S</button><button data-wind="270">W</button></div>
-            <label class="test-speed">Test wind <input aria-label="Wind speed in metres per second" type="range" min="0" max="16" step=".1"></label>
-            <p>Test wind changes the drawing. Offshore figures stay on the forecast.</p>
-          </section>
         <section class="immediate" aria-label="Swim conditions">
             <div class="reading"><div class="r-label"><span data-icon="sea"></span>Sea</div><b class="sea"></b><small class="sea-note"></small></div>
-            <div class="reading"><div class="r-label"><span data-icon="wind"></span><span class="wind-name">Wind</span></div><b class="wind"></b><small class="gust"></small></div>
+            <div class="reading"><div class="r-label"><span data-icon="wind"></span>Wind</div><b class="wind"></b><small class="gust"></small></div>
             <div class="reading"><div class="r-label"><span data-icon="tide"></span>Tide</div><b class="tide-level"></b><small class="trend"></small></div>
         </section>
         <section class="tide">
@@ -101,7 +95,7 @@
             <input class="scrub" type="range" step="1" aria-label="Selected tide time">
           </div>
           <div class="stops"><button data-stop="start">Low tide<small></small></button><button data-stop="spill">Waterfall<small></small></button><button data-stop="high">High tide<small></small></button><button data-stop="end">Low tide<small></small></button></div>
-          <div class="tide-actions"><button class="play ink-button"></button><button class="back-now rule-button"></button><button class="try" aria-expanded="false">Try wind +</button></div>
+          <div class="tide-actions"><button class="play ink-button"></button><button class="back-now rule-button"></button></div>
         </section>
           <button class="alert-link" data-page="water"><span class="warning-icon" aria-hidden="true"></span><span><b>Check water &amp; access</b><small class="notice-copy">Water quality unknown · Winter works</small></span><span class="right-arrow" aria-hidden="true">↗</span></button>
         <details class="extra-weather">

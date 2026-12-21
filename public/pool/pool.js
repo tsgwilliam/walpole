@@ -193,22 +193,15 @@ function level(d){
   let z=d.tide, u=ease(3.36,3.74,z);
   return mix(retained,z,u);
 }
-// In test mode the background swell persists. The local wind field, unlike the
-// offshore forecast, can be varied without changing the tide or the time.
+// The selected forecast supplies both wind and offshore swell.
 function motion(s,t,opts={}){
-  const trial=opts.wind!=null, wind=trial?clamp(+opts.wind,0,16):s.wind;
-  const deg=trial?(+opts.dir||0):s.deg,theta=deg*PI/180;
+  const {wind,deg}=s,theta=deg*PI/180;
   const ue=sin(theta),un=cos(theta),m=s.tide,inside=level(s),open=ease(3.45,3.84,m);
   const p=opts.angle??TAU*t/s.period,om=TAU/s.period;
   const h=max(.44,m-.34),k=dispersion(om,h),bearing=s.bearing*PI/180;
   const ang=Math.asin(sin(bearing)*Math.tanh(k*h));
-  // Exposed northerlies have long fetch. Offshore southerlies have only the bay.
-  const fetchFactor=.20+.41*(1-un*un)+.8*max(0,un)**2;
-  const rig=pow(wind/10,1.42),wt=1.63+.11*wind+.66*fetchFactor;
-  const waveOm=TAU/wt,kw=dispersion(waveOm,h);
-  const ambient=trial?.21:1;
-  return {s,t,p,m,inside,open,om,k,compact:!!opts.compact,kx:k*sin(ang),ky:k*cos(ang),amp:min(s.wave*.52*ambient,h*.31),
-    trial,ue,un,deg,wind,rig,windPhase:waveOm*t,kw,waveOm,seaAmp:trial?min(h*.31,.409*rig*fetchFactor):0,
+  return {s,t,p,m,inside,open,om,k,compact:!!opts.compact,kx:k*sin(ang),ky:k*cos(ang),amp:min(s.wave*.52,h*.31),
+    ue,un,deg,wind,
     day:s.light,psy:opts.psy??1.16,echo:opts.echo,shore:shoreAt(inside),shield:opts.shield!==false,
     strength:clamp(pow(wind/9,1.19),0,1.72),gustPhase:t*(1.42+.105*wind)};
 }
@@ -258,10 +251,8 @@ function sea(f,e,n,p=f.p){
   // Small standing component against the seaward face. At high water it fades away.
   let reflection=(1-f.open)*.29*exp(-max(0,d)*.19)*cos(a-2*f.ky*d-.22);
   const dt=(p-f.p)/f.om,along=(n-L-breadth)*f.un+e*f.ue,across=e*f.un-(n-L)*f.ue;
-  const q=f.kw*along+f.windPhase+dt*f.waveOm;
-  const windSea=f.seaAmp*(.75*cos(q)+.2*cos(q*.83+.113*across+1.82)+.155*cos(1.34*q-.18*across)+.105*cos(2*q));
   const ripple=f.strength*.034*sin(1.07*along+.22*across+1.91*(f.gustPhase+dt*(1.42+.105*f.wind)));
-  return f.m+clamp(f.amp*packet*(z+reflection)+windSea+ripple,-.56*(f.m-.34),.66*(f.m-.34));
+  return f.m+clamp(f.amp*packet*(z+reflection)+ripple,-.56*(f.m-.34),.66*(f.m-.34));
 }
 function crest(f,e){
   const n=seaward(e),top=cap(e),z=sea(f,e,n+breadth);
@@ -1063,7 +1054,7 @@ function windPlan(c,f) {
   const small=f.compact;
   const name=compass[round(f.deg/22.5)%16];
   c.fillStyle=paper;c.globalAlpha=.90;c.fillRect(30,147,249,164);c.globalAlpha=1;
-  text(52,183,f.trial?'TEST WIND':'WIND FROM',small?34:20,'left',sky);
+  text(52,183,'WIND FROM',small?34:20,'left',sky);
   text(52,235,f.wind>.08?name:'Calm',small?53:49,'left',deep,'Georgia');
   text(52,283,f.wind.toFixed(1)+' m/s',small?38:30,'left',rust);
   text(543,37,'OPEN SEA',small?32:20);text(540,527,'BEACH  /  CLIFFS',small?34:22);
@@ -1279,7 +1270,7 @@ const E=window.TidalInk,canvas=q('.scene'),plate=document.createElement('canvas'
 const live=typeof window.WalpoleReadings==='function';
 const limited=(x,a,b)=>Math.min(b,Math.max(a,x));
 let data=window.WalpoleInputs,model,models=[],zero=0,idx=-1,failed=live&&!window.WalpoleReady,busy=false;
-const state={tab:'today',view:0,m:0,now:true,run:false,paused:motion.matches,slow:false,dir:0,wind:null,windOpen:false,step:3,moreTimes:false};
+const state={tab:'today',view:0,m:0,now:true,run:false,paused:motion.matches,slow:false,step:3,moreTimes:false};
 let last=0,second=5,theta=1.07,echo=null,pos=0,visible=true,pastChart='',firstPlay=true;
 const forecast=()=>live&&!failed;
 const minutes=s=>(s-zero)/60,epoch=m=>zero+m*60;
@@ -1295,7 +1286,7 @@ function setData(d,reset){
   data=d;zero=Math.floor(data.start/86400)*86400;
   models=data.cycles.map((_,i)=>E.load(input(i)));
   const m=target===null?current():minutes(target);
-  if(reset||m<models[0].start||m>models.at(-1).end){state.now=true;state.wind=null;state.run=false}
+  if(reset||m<models[0].start||m>models.at(-1).end){state.now=true;state.run=false}
   state.m=state.now?current():m;
   idx=-1;select(forMinute(state.m));pos=E.position(state.m)
 }
@@ -1358,7 +1349,9 @@ function assessment(d){
 
   all('[data-view]').forEach(b=>pressed(b,+b.dataset.view===state.view));
   canvas.setAttribute('aria-label',['Beach to sea, threefold vertical scale','View north-west from the cliffs','Wind exposure, north up'][state.view]+'. '+wall(d)+' at '+clock(state.m)+'.');
-  q('.plate').setAttribute('aria-label',state.view===2?'Toggle wind controls':'Send a ripple across the water');
+  const picture=q('.plate');
+  picture.disabled=state.view===2;
+  picture.setAttribute('aria-label',picture.disabled?'Wind exposure map. Wind from '+d.from+' at '+d.wind.toFixed(1)+' metres per second.':'Send a ripple across the water');
   curve()
 }
 function curve(){
@@ -1403,22 +1396,16 @@ function statistic(sel,z,unit){
   let el=q(sel),v=z+'<span>'+unit+'</span>';if(el.innerHTML!==v)el.innerHTML=v
 }
 function details(d){
-  let trial=state.wind!==null,wind=trial?state.wind:d.wind,dir=trial?state.dir:d.deg,moon=d.bodies.moon,extra=byHour(d.m);
-  set('.conditions-title',(trial?'Wind test':state.now?'At the bay':day(d.m))+' · '+q('.clock').textContent);
+  const {wind,deg:dir}=d,moon=d.bodies.moon,extra=byHour(d.m);
+  set('.conditions-title',(state.now?'At the bay':day(d.m))+' · '+q('.clock').textContent);
   set('.light-label',night(d)?epoch(d.m)<d.dawn?'Before sunrise':'After sunset':'Daylight');
   statistic('.sea',d.sea.toFixed(1),'°C');
   statistic('.air',d.air.toFixed(1),'°C');set('.feels','Feels like '+d.feel.toFixed(1)+'°C');
-  statistic('.wind',wind.toFixed(1),' m/s');set('.wind-name',trial?'Test wind':'Wind');
+  statistic('.wind',wind.toFixed(1),' m/s');
   statistic('.waves',d.wave.toFixed(2),' m');set('.period',windName(d.bearing)+' · '+d.period.toFixed(1)+' s period');
   set('.weather-title',weather(d.code));set('.rain',extra[1]==null?'Rain chance unknown':extra[1]+'% rain');
   const normal=Math.cos(dir*Math.PI/180);
   set('.wind-direction',!wind?'Calm':windName(dir)+' · '+(normal>.63?'towards shore':normal<-.63?'out to sea':dir>180?'east along shore':'west along shore'));
-  set('.try',state.windOpen?'Close −':trial?'Test wind +':'Try wind +');q('.try').setAttribute('aria-expanded',String(state.windOpen));
-  q('.wind-tools').hidden=!state.windOpen;
-  set('.wind-sample span',(trial?'Test':'Forecast')+' · '+(wind?windName(dir)+' '+wind.toFixed(1)+' m/s':'Calm'));
-  const active=!trial?'forecast':wind===0?'calm':String(dir);
-  all('[data-wind]').forEach(b=>pressed(b,b.dataset.wind===active));
-  let r=q('.test-speed input');if(document.activeElement!==r||!trial)r.value=wind;
   set('.dawn',clock(minutes(d.dawn)));set('.dusk',clock(minutes(d.dusk)));set('.moon-phase',moon.phase);
   set('.moon-light',Math.round(moon.lit*100)+'% lit');
   const sky=o=>o.alt<-.83?'below the horizon':o.dir+' at '+Math.max(0,Math.round(o.apparent))+'°';
@@ -1593,7 +1580,7 @@ function render(){
   const target=w<1050?plate:canvas;
   if(target===plate&&target.width!==2*w){target.width=2*w;target.height=canvas.height*2}
   const age=echo?second-echo.t:99;
-  E.draw(target,state.view,state.m,second,{angle:theta,flag:root.dataset.flag==='true',current:state.now,wind:state.wind,dir:state.dir,psy:tune.ink,echo:age<5?{e:echo.e,n:echo.n,age}:null,compact:state.view===2?canvas.clientWidth<560:w<530});
+  E.draw(target,state.view,state.m,second,{angle:theta,flag:root.dataset.flag==='true',current:state.now,psy:tune.ink,echo:age<5?{e:echo.e,n:echo.n,age}:null,compact:state.view===2?canvas.clientWidth<560:w<530});
   if(target===plate){
     const g=canvas.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(plate,0,0,canvas.width,canvas.height)
   }
@@ -1618,11 +1605,10 @@ function jump(m,i=idx){
   state.m=limited(m,model.start,model.end);pos=E.position(state.m);echo=null
 }
 function visit(m){
-  state.wind=null;state.windOpen=false;
   jump(m,forMinute(m));changeTab('today')
 }
 function goNow(){
-  state.now=true;state.run=false;state.wind=null;state.windOpen=false;firstPlay=true;
+  state.now=true;state.run=false;firstPlay=true;
   state.m=current();select(forMinute(state.m));pos=E.position(state.m);paint()
 }
 all('button,summary,a,input[type=range]').forEach(el=>el.classList.add('cursor-interaction'));
@@ -1633,7 +1619,6 @@ all('[data-tab],[data-page]').forEach(b=>b.onclick=()=>changeTab(b.dataset.tab||
 all('[data-step]').forEach(b=>b.onclick=()=>{state.step=+b.dataset.step;planner();remember()});
 all('[data-view]').forEach(b=>b.onclick=()=>{
   state.view=+b.dataset.view;
-  if(state.view===2)state.windOpen=true;
   paint()
 });
 q('.show-times').onclick=()=>{state.moreTimes=!state.moreTimes;planner();remember()};
@@ -1650,27 +1635,8 @@ q('.play').onclick=()=>{
 };
 q('.pause').onclick=()=>{state.paused=!state.paused;if(state.paused)state.run=false;paint()};
 q('.speed').onclick=()=>{state.slow=!state.slow;paint()};
-q('.try').onclick=()=>{
-  state.windOpen=!state.windOpen;paint();
-  if(live&&state.windOpen&&root.clientWidth<=865)q('.picture').scrollIntoView({block:'start'})
-};
-q('.wind-close').onclick=()=>{state.windOpen=false;paint()};
-let testWind=10;
-all('[data-wind]').forEach(b=>b.onclick=()=>{
-  const wind=b.dataset.wind;
-  if(wind==='forecast')state.wind=null;
-  else if(wind==='calm')state.wind=0;
-  else{state.dir=Number(wind);state.wind=testWind}
-  paint()
-});
-const speed=q('.test-speed input');
-speed.oninput=()=>{
-  if(state.wind===null)state.dir=E.conditions(state.m,state.now).deg;
-  state.wind=speed.valueAsNumber;if(state.wind>0)testWind=state.wind;paint(false,false)
-};
-speed.onchange=()=>{update(true);remember()};
 q('.plate').onclick=e=>{
-  if(state.view===2){q('.try').click();return}
+  if(state.view===2)return;
   const r=canvas.getBoundingClientRect(),x=e.detail?(e.clientX-r.left)*1100/r.width:489,y=e.detail?(e.clientY-r.top)*560/r.height:294;
   echo={...E.touch(state.view,state.m,x,y),t:second};
   if(state.paused){state.paused=false;paint()}
@@ -1714,7 +1680,7 @@ if(live){
   refresh.onclick=()=>{checkAdvice();latest()};setInterval(sync,30000);
   document.addEventListener('visibilitychange',sync)
 }
-// Advisory time is independent of forecast playback, wind tests and the log.
+// Advisory time is independent of forecast playback and the log.
 let report=data.advice,querying=false;
 const validReport=r=>r?.site==='ukj4210-12630'&&typeof r.active==='boolean'&&Number.isFinite(r.at)&&Array.isArray(r.reasons);
 function advisoryState(){
@@ -1764,12 +1730,11 @@ const symbols={
   storm:'<path d="M14 2 4 14h7l-1 8 10-13h-7Z"/>'
 };
 function phoneData(d){
-  const test=state.wind!==null,dir=test?state.dir:d.deg;
-  const mode=test?'Test':state.now?forecast()?'Now':'Saved':d.m<current()?'Earlier':'Forecast';
+  const mode=state.now?forecast()?'Now':'Saved':d.m<current()?'Earlier':'Forecast';
   set('.moment',mode+' · '+day(d.m));
   set('.sea-note','Offshore model');
   q('.sea').setAttribute('aria-label','Sea surface temperature '+d.sea.toFixed(1)+'°C modelled '+data.distance+' kilometres away');
-  set('.gust',test?(state.wind?windName(dir)+' · test':'Calm'):d.from+' · gust '+d.gust.toFixed(1));
+  set('.gust',d.from+' · gust '+d.gust.toFixed(1));
   statistic('.tide-level',d.tide.toFixed(2),' m');
   const rising=tendency(d);
   q('.tide-level').setAttribute('aria-label',d.tide.toFixed(2)+' metres above Chart Datum');

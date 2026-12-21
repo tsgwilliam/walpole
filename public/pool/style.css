@@ -53,16 +53,13 @@
 #walpole-pocket .reading b{display:block;font:normal clamp(24px,3.7cqw,33px)/1.19 var(--serif);letter-spacing:-.045em;margin-block:5px 3px;white-space:nowrap}
 #walpole-pocket .reading b span{font:14px var(--mono);letter-spacing:-.04em}
 #walpole-pocket .reading small{display:block;color:var(--muted);font-size:12px}
-#walpole-pocket .weather,#walpole-pocket .light,#walpole-pocket .wind-tools{border-top:1px solid var(--line);padding:11px 0}
+#walpole-pocket .weather,#walpole-pocket .light{border-top:1px solid var(--line);padding:11px 0}
 #walpole-pocket .line{gap:5px;min-height:31px;font-size:13px}
 #walpole-pocket .line b,#walpole-pocket .line .rain{font:normal 13px var(--mono)}
-#walpole-pocket .try,#walpole-pocket .more-tides,#walpole-pocket .cross-link{color:var(--red);font-size:13px;min-height:35px}
-#walpole-pocket .wind-picks{display:flex;gap:3px;justify-content:space-between}
-#walpole-pocket .wind-picks button,#walpole-pocket .switch button{padding:7px 6px;font-size:12px;min-width:27px}
-#walpole-pocket .wind-picks button[aria-pressed=true],#walpole-pocket .switch button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
-#walpole-pocket .test-speed{display:flex;align-items:center;gap:10px;font-size:12px;margin:5px 0}
-#walpole-pocket .test-speed input{min-width:60px;flex:1;height:33px;accent-color:var(--red)}
-#walpole-pocket :is(.wind-tools,.more) p,#walpole-pocket .credits p{font-size:13px;margin-bottom:8px;color:var(--muted)}
+#walpole-pocket .cross-link{color:var(--red);font-size:13px;min-height:35px}
+#walpole-pocket .switch button{padding:7px 6px;font-size:12px;min-width:27px}
+#walpole-pocket .switch button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#walpole-pocket .more p,#walpole-pocket .credits p{font-size:13px;margin-bottom:8px;color:var(--muted)}
 #walpole-pocket .light [data-icon] svg{color:var(--red)}
 #walpole-pocket summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;min-height:43px}
 #walpole-pocket summary::-webkit-details-marker{display:none}
@@ -95,7 +92,6 @@
 #walpole-pocket .stops button:last-child{text-align:right}
 #walpole-pocket .stops small{display:block;font:14px var(--mono);margin-top:3px;color:var(--ink)}
 #walpole-pocket .tide-actions{justify-content:start;gap:9px;margin-top:13px}
-#walpole-pocket .tide-actions .more-tides{margin-left:auto}
 #walpole-pocket .ink-button,#walpole-pocket .rule-button{display:inline-flex;align-items:center;gap:8px;min-height:39px;padding:9px 15px;border:1px solid var(--ink);font-size:13px;justify-content:center;white-space:nowrap}
 #walpole-pocket .ink-button{background:var(--ink);color:var(--paper)}
 #walpole-pocket .ink-button:hover{background:var(--sea);color:var(--paper)}
@@ -221,26 +217,15 @@
   #walpole-pocket .chapters button,#walpole-pocket .angles button{font-size:11px}
   #walpole-pocket .hour-row{grid-template-columns:.88fr 1.21fr 1fr 1.15fr .86fr;gap:2px}
   #walpole-pocket .hour-row .arr{display:none}
-  #walpole-pocket .wind-picks button{min-width:25px;padding-inline:4px}
   #walpole-pocket .folio .kicker{font-size:10px}
 }
 @media(pointer:coarse){
- #walpole-pocket :is(.tide-actions,.angles,.switch,.wind-picks,.weather,.folio) button{min-height:44px}
+ #walpole-pocket :is(.tide-actions,.angles,.switch,.weather,.folio) button{min-height:44px}
  #walpole-pocket .transport button{min-width:37px}
 }
 #walpole-pocket .show-times{display:block;min-height:40px;color:var(--red);font-size:13px;margin:-20px 0 9px}
 #walpole-pocket .schedule button:nth-child(4n+1){border-left:none;padding-left:0}
 #walpole-pocket .schedule button:nth-child(n+5){border-top:1px solid var(--line)}
-#walpole-pocket .wind-sample{display:none}
-@container(max-width:865px){
-  #walpole-pocket .spread{grid-template-areas:"art" "trial" "alert" "tide" "panel"}
-  #walpole-pocket .wind-tools{grid-area:trial;margin:0;padding:0 var(--pad) 5px;border-top:0;border-bottom:1px solid var(--line)}
-  #walpole-pocket .wind-sample{display:flex;justify-content:space-between;align-items:center;font:13px var(--mono);color:var(--sea)}
-  #walpole-pocket .wind-sample button{min-height:42px;font:13px var(--sans);color:var(--red)}
-  #walpole-pocket .wind-picks button{padding-inline:7px;min-width:32px}
-  #walpole-pocket .wind-picks button:not(:first-child){flex:1}
-  #walpole-pocket .wind-tools p{margin-bottom:5px}
-}
 @container(max-width:680px){
   #walpole-pocket .schedule button:nth-child(odd){border-left:none;padding-left:0}
 }
@@ -294,18 +279,15 @@
 #walpole-pocket .stops{min-height:44px}
 #walpole-pocket .tide-actions{margin-top:10px}
 #walpole-pocket .tide-actions button{min-height:44px}
-#walpole-pocket .tide-actions .try{margin-left:auto}
 #walpole-pocket .alert-link{padding:10px var(--pad);background:#f3e6d8}
 #walpole-pocket .extra-weather>summary{padding:0 var(--pad);min-height:47px;font-size:14px}
 #walpole-pocket .colophon{padding-block:0}
 #walpole-pocket .colophon summary{min-height:44px}
 #walpole-pocket .colophon>span{padding-bottom:0;font-size:10px}
-#walpole-pocket .wind-tools{padding-inline:var(--pad)}
 #walpole-pocket .inset{padding-block:18px}
 #walpole-pocket .hour-row{min-height:55px}
 #walpole-pocket .entry button{min-height:44px}
 #walpole-pocket .right>*{margin-inline:var(--pad)}
-#walpole-pocket :is(.wind-close,.try){font-size:13px}
 #walpole-pocket button[disabled]{opacity:.68}
 @container(max-width:365px){
  #walpole-pocket .seal{width:32px}
@@ -340,11 +322,11 @@
 #walpole-pocket .immediate .trend{color:var(--sea)}
 #walpole-pocket .immediate .reading b{font-variant-numeric:lining-nums tabular-nums}
 #walpole-pocket .event-clock{min-width:87px}
-#walpole-pocket .wind-tools{border-bottom:1px solid var(--line)}
 #walpole-pocket .extra-weather summary{min-height:44px}
 #walpole-pocket .hour-row button{min-height:44px}
 #walpole-pocket .forecast-ink{max-width:62%}
 #walpole-pocket .plate{touch-action:pan-y}
+#walpole-pocket .plate:disabled{opacity:1;cursor:default}
 @container(max-width:340px){
  #walpole-pocket .chapters button{font-size:11.5px}
  #walpole-pocket .angles-left{gap:10px}
