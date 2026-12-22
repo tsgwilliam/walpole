@@ -202,6 +202,8 @@ function motion(s,t,opts={}){
   const ang=Math.asin(sin(bearing)*Math.tanh(k*h));
   return {s,t,p,m,inside,open,om,k,compact:!!opts.compact,kx:k*sin(ang),ky:k*cos(ang),amp:min(s.wave*.52,h*.31),
     ue,un,deg,wind,
+    gustiness:clamp(((s.gust??wind)-wind)/max(wind,3)),
+    incidence:clamp(cos(bearing)-.099*sin(bearing)),
     day:s.light,psy:opts.psy??1.16,echo:opts.echo,shore:shoreAt(inside),shield:opts.shield!==false,
     strength:clamp(pow(wind/9,1.19),0,1.72),gustPhase:t*(1.42+.105*wind)};
 }
@@ -225,8 +227,10 @@ function exposure(f,e,n){
   const shore=un<-.0001?max(0,(n-f.shore)/(-un)):1e4;
   const upwind=max(0,min(shore,dist)),fromLand=max(0,-un);
   const lee=f.shield?mix(1,.15+.85*ease(0,160,n+8),fromLand**1.45):1;
-  const fetch=.13+.87*sqrt(clamp(upwind/154));
-  const shadow=f.shield&&dist<shore?.25+.75*ease(0,25,dist):1;
+  // The lip interrupts the swell but the onshore wind still reaches
+  // the water just behind it. Retain the separate cliff shelter on land winds.
+  const fetch=.26+.74*sqrt(clamp(upwind/154));
+  const shadow=f.shield&&dist<shore?.58+.42*ease(0,22,dist):1;
   return f.strength*lee*mix(fetch*shadow,.95-.23*fromLand,f.open)
 }
 // An oblique family of capillary and wind waves. Phase advances opposite
@@ -235,6 +239,19 @@ function windWave(f,e,n){
   const a=f.ue*e+f.un*n, b=f.un*e-f.ue*n,p=f.gustPhase;
   return .62*sin(.74*a+1.46*p+.23*sin(.13*b+p*.31))+
    .31*sin(1.03*a+.245*b+1.89*p)+.20*sin(.88*a-.32*b+1.6*p+1.47);
+}
+// Trial wind field. Longer gust patches pass downwind and modulate a
+// family of short crests. The phase is shared by the ink and the surface.
+function patch(f,e,n){
+  const along=e*f.ue+n*f.un, across=e*f.un-n*f.ue;
+  return 1+f.gustiness*(.22*sin(.095*along+.45*f.gustPhase+.81*sin(across*.08))+
+    .115*cos(.17*across+.055*along+.21*f.gustPhase));
+}
+function chop(f,e,n){
+  const a=e*f.ue+n*f.un,b=e*f.un-n*f.ue;
+  const detail=sin(1.59*a+.47*b+2.23*f.gustPhase+.68*sin(.19*b-.32*f.t));
+  const energy=exposure(f,e,n)*patch(f,e,n);
+  return (.104*windWave(f,e,n)+.027*detail)*energy;
 }
 function shoreAt(z){
   let y=z-retained+.774;
@@ -252,7 +269,17 @@ function sea(f,e,n,p=f.p){
   let reflection=(1-f.open)*.29*exp(-max(0,d)*.19)*cos(a-2*f.ky*d-.22);
   const dt=(p-f.p)/f.om,along=(n-L-breadth)*f.un+e*f.ue,across=e*f.un-(n-L)*f.ue;
   const ripple=f.strength*.034*sin(1.07*along+.22*across+1.91*(f.gustPhase+dt*(1.42+.105*f.wind)));
-  return f.m+clamp(f.amp*packet*(z+reflection)+ripple,-.56*(f.m-.34),.66*(f.m-.34));
+  // Local run-up on the seaward face. Amplify only the positive part of
+  // an arriving crest, in a narrow band at the lip. No change to the
+  // predicted mean tide, offshore wave train, slots or wall elevation.
+  const incoming=f.amp*packet*(z+reflection)+ripple;
+  let climb=0;
+  if(abs(d)<5 && f.open<1 && incoming>0){
+    const side=1-ease(40,47,abs(e+5));
+    climb=min(.155,incoming*.30)*f.incidence*(1-f.open)*side*
+      (1-ease(0,4.5,abs(d)))*ease(.04,.25,incoming);
+  }
+  return f.m+clamp(incoming+climb,-.56*max(.04,f.m-.34),.66*max(.04,f.m-.34));
 }
 function crest(f,e){
   const n=seaward(e),top=cap(e),z=sea(f,e,n+breadth);
@@ -260,24 +287,32 @@ function crest(f,e){
   // inwards even as the next trough uncovers the outside edge.
   const head=(phase)=>max(0,sea(f,e,n+breadth,phase)-top);
   let rise=max(0,z-top),travel=f.om*breadth/1.78;
-  let mid=head(f.p-.5*travel), exit=head(f.p-travel);
-  let landed=head(f.p-travel-f.om*.14), after=head(f.p-travel-f.om*.46);
+  // A shallow swash can wet the outside and die away before reaching the pool.
+  const loss=.018*(1-f.open);
+  let mid=max(0,head(f.p-.5*travel)-loss*.5), exit=max(0,head(f.p-travel)-loss);
+  let landed=max(0,head(f.p-travel-f.om*.14)-loss), after=max(0,head(f.p-travel-f.om*.46)-loss);
   let falls=1-ease(3.475,3.65,f.inside);
-  let strength=falls*ease(.002,.214,landed),trace=falls*ease(.015,.21,after);
+  let strength=falls*ease(.001,.128,landed),trace=falls*ease(.004,.136,after);
   return {n,top,z,rise,mid,exit,landed,falls,strength,trace,travel};
 }
+// Evaluate a delayed crossing at the source. This works for a paused
+// frame, slow playback and scrubbing, without a hidden history buffer.
+function wash(f,e,local,d,age=0){
+  if(d>=44 || !local.falls || f.open>=1)return 0;
+  const delay=.14+d/3.4+age;
+  const source=sea(f,e,local.n+breadth,f.p-local.travel-f.om*delay);
+  const height=max(0,source-local.top-.018*(1-f.open));
+  return height*local.falls*exp(-d*.089)*(1-ease(32,44,d));
+}
 function pool(f,e,n,local){
-  let d=local.n-n,fade=ease(f.shore,f.shore+7.5,n);
-  // As the wall submerges, move continuously onto the same wave surface.
-  // Only the shallow run-up immediately beside the beach still tapers.
+  const d=max(0,local.n-n), fade=ease(f.shore,f.shore+7.5,n);
   if(f.open===1)return mix(f.m,sea(f,e,n),fade);
   const wave=f.open*(sea(f,e,n)-f.m)*mix(.42+.58*exp(-d*.055),1,f.open);
-  let chop=.032*exposure(f,e,n)*windWave(f,e,n);
-  // Retarded phase of the transmitted pulse. The face disturbance moves shoreward.
-  let phase=f.p-local.travel-f.om*(.15+d/3.4);
-  const pulse=d<32 && f.m>3.02 && local.falls>0?
-    max(0,sea(f,e,local.n+breadth,phase)-local.top)*exp(-d*.158)*local.falls:0;
-  return f.inside+fade*(wave+chop*(1-f.open)+pulse*.65);
+  const pulse=wash(f,e,local,d);
+  // A lower trailing trough follows the advancing wave. The shoreward pulse
+  // persists as long as a crest cleared the wall, at any mean tide height.
+  const wake=d<44 && local.falls ? wash(f,e,local,d,.39*f.s.period):0;
+  return f.inside+fade*(wave+(1-f.open)*(chop(f,e,n)+.76*pulse-.26*wake));
 }
 // Ink streamlines are drawn on the water. Their motion never sets a water height.
 function whorl(f,e,n){
@@ -286,7 +321,7 @@ function whorl(f,e,n){
   let p=f.gustPhase;
   let lens=.96*sin(b*.094+.76*sin(a*.071+p*.15))+.63*sin(.153*b-.34*p+.5);
   let q=power*(.78*sin(a*.269+.79*p+lens)+.35*sin(.418*a-.187*b+1.15*p)+
-      .21*windWave(f,e,n)+.24*sin(a*.136+b*.082+.44*p));
+      .32*windWave(f,e,n)+.24*sin(a*.136+b*.082+.44*p));
   if(f.echo){
     let r=hypot(n-f.echo.n,e-f.echo.e),age=f.echo.age;
     q+=2.5*cos(r*.91-age*7)*exp(-(((r-age*13)/8)**2)-age*.69);
@@ -516,14 +551,17 @@ function engravedFace(c,f){
   front(U(0,f.shore),toe,true);front(outer,W,false);
   // The crest and any sheet on it are connected at the same position and phase.
   const {rise,mid,exit,top,n}=local;
-  let wet=V(0,pool(f,0,n,local));
+  let wet=V(0,pool(f,0,n-.58,local));
   const z=(i)=>mix(top+[exit,mid,rise][i],sea(f,0,n+breadth*(i*.5)),f.open);
   const y0=V(0,max(top,z(0))),y1=V(0,max(top,z(1))),y2=V(0,max(top,z(2)));
-  let v=[[toe-2,wet],[toe,y0],[(toe+outer)/2,y1],[outer,y2]];
+  let v=[[toe,y0],[(toe+outer)/2,y1],[outer,y2]];
   if(rise+mid+exit>0){
     polygon(c,[...v,[outer,lipY],[toe,lipY]],seaInk);
     c.beginPath();for(let a of v)c.lineTo(...a);stroke(c,deep,1.75);
-    if(local.exit>0)segment(c,v[1],v[0],paper,1.17,local.falls)
+    if(local.exit>0){
+      c.beginPath();c.moveTo(...v[0]);c.quadraticCurveTo(toe-1.9,y0,toe-2.5,wet);
+      stroke(c,paper,1.48,local.falls*ease(0,.035,local.exit))
+    }
   }
   if(!sectionBase)sectionBase=makeLayer(crossBase);
   image(c,sectionBase)
@@ -586,7 +624,11 @@ function section(c,f){
     c.beginPath();c.moveTo(x0,H);
     for(let i=0;i<=cols;i++){
       let a=mix(f.shore,n,i/cols),x=U(e,a),d=n-a;
-      let w=warp*mix(.91*ease(0,7,d),1.8/7.6,f.open)*ease(f.shore,f.shore+8,a)*whorl(f,e,a);
+      let w=warp*mix(1.02*ease(0,7,d),1.8/7.6,f.open)*ease(f.shore,f.shore+8,a)*whorl(f,e,a);
+      const along=f.ue*e+f.un*a,cross=f.un*e-f.ue*a;
+      const grain=.69*sin(1.59*along+.47*cross+2.23*f.gustPhase+.68*sin(.19*cross-.32*f.t))
+                 +.43*cos(1.03*along+.245*cross+1.89*f.gustPhase+sin(.29*cross));
+      w+=warp*.30*(1-f.open)*ease(0,6,d)*ease(f.shore,f.shore+7,a)*exposure(f,e,a)*grain;
       let y=V(e,pool(f,e,a,local))+w;inside.push(y);
       c.lineTo(i?x:x0,y)
     }
@@ -614,13 +656,35 @@ function section(c,f){
       // Sparse contours. Opacity and the spacing of broken dashes reveal shelter.
       const stride=f.compact?6:4;
       if(j%stride===0||j===rows){
-        for(let i=0;i<cols;i+=12){
-          let endi=min(i+12,cols),a=mix(f.shore,n,(i+endi)/(2*cols)),power=exposure(f,e,a);
+        for(let i=0;i<cols;i+=6){
+          let endi=min(i+6,cols),a=mix(f.shore,n,(i+endi)/(2*cols)),power=exposure(f,e,a);
           const signal=clamp(power+.32*f.open);
           let alpha=(j===rows?.78:(.10+.52*signal)*(.68+.31*sin(i*.087+j*.79)));
           c.beginPath();
           for(let k=i;k<=endi;k++)c.lineTo(mix(x0,front,k/cols),inside[k]);
-          stroke(c,deep,j%(stride*3)?1.18:1.67,mix(alpha,openInk(f,j),f.open))
+          const grit=(1-f.open)*clamp(power*1.7)*(j===rows?0:1);
+          const glint=sin(.39*i+.79*j+.75*f.gustPhase+sin(.16*i+1.3*j));
+          alpha*=1-grit*(.14+.24*glint);
+          stroke(c,deep,(j%(stride*3)?1.18:1.67)*(1-.16*grit),mix(alpha,openInk(f,j),f.open));
+          if(grit>.01&&glint>.1){
+            const u=min(i+2,endi);
+            line(c,mix(x0,front,i/cols),inside[i]-1.1,mix(x0,front,u/cols),inside[u]-1.1,
+              paper,1.25,grit*(glint-.1)*.74);
+          }
+          // Same diffuse highlights in the section. Keep the cut face and wall dry.
+          if(f.sheen*grit>.04 && i+5<cols && a>f.shore+5 && a<n-5){
+            const slope=sin(71.27*i+19.33*j),p=f.gustPhase;
+            const phi=1.17*i+4.61*j+(5.2+1.05*slope)*p+.71*glint;
+            for(let part=0;part<2;part++){
+              const phase=phi+part*(2.87+1.14*p+.64*glint);
+              const light=ease(.10,.99,cos(phase))*grit*f.sheen*(.69+.31*glint);
+              if(light<.025)continue;
+              const h=i+1+part*2+round(slope),u=.5+.42*sin(phase);
+              const x=mix(x0,front,(h+u)/cols),y=mix(inside[h],inside[h+1],u);
+              const dx=1.08+.31*slope-.17*part,dy=(inside[h+1]-inside[h])*.28;
+              line(c,x-dx,y-dy,x+dx,y+dy,'#fffff6',1.01,min(1,light*1.41));
+            }
+          }
         }
         c.beginPath();for(let i=0;i<=104;i++)c.lineTo(end+i*.91*SX,marine[i]);
         stroke(c,deep,j%(3*stride)===0?1.58:1.22,mix(j===rows?.86:.25+.48*clamp(f.strength),openInk(f,j),f.open));
@@ -674,15 +738,13 @@ function section(c,f){
   }
   // A short breaking line rolls shoreward from the point where the sheet hits.
   // It is advected from the past wave head, so a trough leaves a decaying wake.
-  if(f.m>3&&f.open<.96){
+  if(f.open<.96){
     for(let j=1;j<arrival.length;j++){
       let {e,local:l,front}=arrival[j];
       if(l.falls<.001)continue;
-      const tt=f.p-l.travel-f.om*.15;
       for(let i=1;i<16;i++){
-        let d=i*.51,ph=tt-f.om*d/3.4;
-        let a=max(0,sea(f,e,l.n+breadth,ph)-l.top);
-        let w=ease(.016,.18,a)*exp(-.32*d)*l.falls;
+        let d=i*.51;
+        let w=ease(.004,.125,wash(f,e,l,d))*exp(-.23*d);
         if(w<.035)continue;
         const x=front-1.6-d*SX,y=V(e,pool(f,e,l.n-d,l));
         line(c,x-1.37,y+.86*sin(1.42*d+2.7*j),x+.51,y-.32,deep,2.5,w*.71);
@@ -828,6 +890,44 @@ function horizon(c,f){
 }
 // The eastern shore has a broad low rock platform. Dry seams come from the terrain
 // extract, with a receding edge where it ends. Small-scale rock marks are drawn.
+// Small breaking ridges on the incident wave train just outside the pool.
+// Follow the direction and phase in sea(). Only crests receive a light edge.
+// Sample along the tangent so the face turns when the wave bearing changes.
+function breakers(c,f){
+  if(f.amp<.035||f.open===1)return;
+  const x=f.kx/f.k,y=f.ky/f.k,start=floor(f.p/TAU);
+  const cells=Math.ceil(f.k*272/TAU)+1;
+  for(let i=start-cells;i<=start+cells;i++){
+    const a=(i*TAU-f.p)/f.k;
+    for(let j=-66;j<70;j++){
+      const b=j*4.2+1.5*sin(8.18*i+12.31*j);
+      const e=a*x+b*y,n=L+breadth+a*y-b*x;
+      if(n<18||n>410||e< -202||e>149) continue;
+      const inside=min(seaward(e)-n+.38,e-west(n),east(n)-e);
+      if(inside>0)continue;
+      const pos=P(e,n,f.m);
+      if(pos[0]<-60||pos[0]>1160||pos[1]>430)continue;
+      const z=sea(f,e,n),h=z-f.m;
+      const energy=ease(.17,.46,h)*(.32+.68*clamp(f.strength))*ease(18,48,n)*(1-f.open);
+      if(energy<.03)continue;
+      const fwd=.5+sin(i*2.72+b*.21+f.t*.97)*.5;
+      const w=.64+.96*energy+.43*fwd;
+      const gaps=ease(-.55,.62,sin(.194*b+.76*f.t+1.21*i)+.48*cos(b*.89-f.t*.7));
+      const opacity=energy*gaps*ease(0,19,abs(inside)+4)*ease(175,200,pos[1]);
+      if(opacity<.045)continue;
+      const B=P(e,n,z),A=P(e-w*y,n+w*x,z-.07),C=P(e+w*y,n-w*x,z-.06);
+      const width=clamp((B[1]-hz)*.014,.63,2);
+      const crestY=B[1]-width*(.7+fwd*1.15);
+      A[1]+=.86*cos(.82*b-f.t);C[1]+=.97*sin(.91*b-.62*f.t);
+      c.beginPath();c.moveTo(...A);c.quadraticCurveTo(B[0],crestY+.72*width,...C);
+      stroke(c,ink,1.51*width,opacity*.62);
+      c.beginPath();c.moveTo(...A);c.quadraticCurveTo(B[0],crestY-.56*width,...C);
+      stroke(c,'#fffae9',1.05*width,opacity*.93);
+      if(fwd>.24)dot(c,B[0]+.55*width,crestY+.34*width,.72*width,paper,opacity*.82)
+    }
+  }
+}
+
 function platform(c,f){
   if(f.m>3.15)return;
   const r=random(102);
@@ -862,6 +962,147 @@ function platform(c,f){
 function outline(z){
   return walls.map(q=>P(...q,z))
 }
+// Trial 3. Follow the four wind-wave components already in chop().
+// Their phase travels downwind. Different bearings, speeds and broken
+// stroke lengths let the crests overlap without a repeating screen grid.
+// These marks never feed back into pool level, spill or wall drainage.
+const trains=[
+  // along / across wave numbers, phase speed factor, offset, spacing, ink weight
+  [.74,  0,    1.46,0,    3.35,1.00],
+  [1.03, .245, 1.89,0,    2.93, .78],
+  [.88, -.32,  1.60,1.47, 3.25, .68],
+  [1.59, .47,  2.23,0,    2.12, .53]
+];
+// Trial 5. Catch fine reflections of the sky at different places on an
+// existing crest. The crest itself keeps the same path and elevation.
+// The sun and moon have their own separate tracks.
+function skySheen(w){
+  return w.day*(.73+.27*w.beam)*(1-.87*w.fog)*(1-.49*w.rain);
+}
+function catchLight(c,f,A,cx,mid,C,h,seed,energy,bloom,fold,detail,along,cross){
+  const available=f.sheen*energy;
+  if(available<.043)return;
+  const p=f.gustPhase;
+  const phi=seed*TAU*7.3+p*(4.1+1.55*seed)
+     +.84*fold+.71*detail+.44*sin(.35*cross+.23*along+p);
+  const swell=.57+.43*sin(.53*along+.28*cross+1.2*p+1.2*fold);
+  const light=available*(.48+.52*bloom)*(.61+.39*swell);
+  const r=clamp(h,.84,1.54);
+  // Short tilts travel through a common, slower swell. Opposite ends
+  // catch the light out of phase, sometimes leaving a pair of slivers.
+  const spread=ease(6,14,abs(C[0]-A[0]));
+  const count=spread>.01?3:2;
+  for(let j=0;j<count;j++){
+    const phase=j===0?phi:phi+j*(2.21+seed*2.84)+
+      p*(1.04+.53*j)+.69*sin(1.11*cross-.73*p+4*seed+j*1.45)+.9*detail;
+    const angle=cos(phase);
+    if(angle<.08)continue;
+    const glint=ease(.08,.983,angle)*light*(j===2?spread:1);
+    if(glint<.028)continue;
+    const tilt=sin(phase),ragged=sin(37*seed+fold+j*8.16);
+    const off=j===0?.45+.05*spread:(j===1?.17:.82);
+    const u=clamp(off+.085*ragged+(.105+.022*j)*tilt,.052,.948),v=1-u;
+    const x=v*v*A[0]+2*u*v*cx+u*u*C[0];
+    const y=v*v*A[1]+2*u*v*mid+u*u*C[1]+(.17+.29*ragged+.19*tilt)*h;
+    const tx=v*(cx-A[0])+u*(C[0]-cx),ty=v*(mid-A[1])+u*(C[1]-mid);
+    const length=(j===0?1.10:.70)*(.78+.22*angle+.27*ragged+.19*swell);
+    const frac=min(j===0?.18:.136,length*r/max(.95,abs(tx)));
+    const dx=tx*frac,dy=ty*frac;
+    // A soft shoulder under the central stroke, then a finer broken edge.
+    if(j===0)line(c,x-1.23*dx,y-1.23*dy,x+1.15*dx,y+1.15*dy,'#edfffc',1.08*r,glint*.51);
+    line(c,x-dx,y-dy-.08*r,x+dx,y+dy-.08*r,'#fffcf2',
+      r*(j===0?.94:.82+.08*ragged),min(1,(j===0?1.68:1.52)*glint));
+  }
+}
+
+function creases(c,f){
+  if(f.wind<.1||f.open>=1)return;
+  const {ue,un,gustPhase:p}=f;
+  // Bounds of the mapped pool projected on the wave normal and tangent.
+  // A whole crest keeps its identity as the time advances or scrubs.
+  for(let r=0;r<trains.length;r++){
+    const [ka,kb,omega,phase,step,weight]=trains[r];
+    const k=hypot(ka,kb),de=(ka*ue+kb*un)/k,dn=(ka*un-kb*ue)/k;
+    const origin=omega*p+phase-PI/2;
+    let near=1e3,far=-1e3,lo=1e3,hi=-1e3;
+    for(const [e,n] of walls){
+      const u=e*de+n*dn,v=e*dn-n*de;
+      near=min(near,u);far=max(far,u);lo=min(lo,v);hi=max(hi,v);
+    }
+    const j0=floor((lo-12)/step),j1=Math.ceil((hi+12)/step);
+    for(let i=floor((origin+k*(near-12))/TAU);i<=(origin+k*(far+12))/TAU;i++){
+      const along=(i*TAU-origin)/k;
+      const run=sin(18.37*i+7.97*r),drift=cos(i*8.27+r*2.64);
+      for(let j=j0;j<=j1;j++){
+        const salt=sin(13.72*i+91.917*j+3.44*r)*4783.82;
+        const seed=salt-floor(salt);
+        const skew=sin(21.59*seed+3.1*run);
+        const b=(j+.46*drift+.83*(seed-.5))*step+.34*sin(.42*p+skew*5+run);
+        const bend=sin(.32*b+3.8*run+.34*p);
+        const fold=sin(.86*b-.39*p+drift*4.1+1.5*bend);
+        const a=along+(.84*bend+.59*fold+.54*skew+.65*run)/k;
+        const e=de*a+dn*b,n=dn*a-de*b,d=seaward(e)-n;
+        if(n<1||d<0||e<west(n)||e>east(n))continue;
+        const [x,y]=P(e,n,f.inside);
+        if(x< -42||x>W+42||y>430)continue;
+        const power=exposure(f,e,n)*patch(f,e,n);
+        const energy=ease(.012,.83,power)*ease(0,7,n)*ease(0,4,d)*ease(0,3.4,min(e-west(n),east(n)-e))*(1-f.open);
+        if(energy<.012)continue;
+        const bloom=.55+.30*sin(.61*p+27*seed+3*run)+.15*cos(.34*p+1.73*b+drift);
+        const signal=(.23+.77*bloom)*energy;
+        if(signal<.02)continue;
+        const half=step*(.21+.26*bloom+.11*skew+.074*fold);
+        const lean=.31*skew+.17*bend+.17*cos(.81*b+.34*p+drift);
+        // Project a local tangent with slightly different curvature at each end.
+        const alongW=f.ue*e+f.un*n,crossW=f.un*e-f.ue*n;
+        const detail=sin(1.59*alongW+.47*crossW+2.23*p+.68*sin(.19*crossW-.32*f.t));
+        const z=f.inside+(.104*windWave(f,e,n)+.027*detail)*power;
+        const A=P(e-half*(dn+de*lean),n-half*(-de+dn*lean),z-.022*fold);
+        const C=P(e+half*(dn+de*lean),n+half*(-de+dn*lean),z+.024*skew);
+        const h=clamp((y-hz)*.0086,.74,2.13)*(.77+.33*weight);
+        const tip=h*(.46+.88*bloom+.53*fold);
+        const mid=(A[1]+C[1])*.5-tip;
+        const cx=x+h*skew;
+        const alpha=signal*weight*(.85-.13*ease(247,385,y));
+        // Pointed brush strokes, with a sliver of pale paper along the crest.
+        c.beginPath();c.moveTo(...A);c.quadraticCurveTo(cx,mid,...C);
+        c.quadraticCurveTo(cx+h*skew,mid+h*(2.3+.76*bloom),...A);
+        fill(c,ink,.76*alpha);
+        if(r<=1 || seed>=.53){
+          c.beginPath();c.moveTo(A[0],A[1]-.16*h);
+          c.quadraticCurveTo(cx,mid-.92*h,C[0],C[1]-.14*h);
+          stroke(c,paper,h*(.61+.23*seed),(.79+.18*fold)*alpha);
+        }
+        catchLight(c,f,A,cx,mid,C,h,seed,energy,bloom,fold,detail,alongW,crossW);
+      }
+    }
+  }
+}
+
+// White water stays coupled to the edge at which a wave actually landed.
+// Sample its earlier phases to leave a short, drifting wake on the pool side.
+function innerWash(c,f){
+  if(f.open===1)return;
+  for(let i=0;i<165;i++){
+    const e=-46.2+.5*i, l=crest(f,e);
+    const edge=l.n;
+    if(l.falls<.001)continue;
+    for(let j=0;j<11;j++){
+      let d=.4+j*.93+.24*sin(i*.49+j*.7+f.t);
+      const pulse=wash(f,e,l,d),tail=wash(f,e,l,d,.55);
+      const alpha=(ease(.002,.08,pulse)+.71*ease(.003,.08,tail)+
+        .33*ease(.003,.12,wash(f,e,l,d,1.08)))*exp(-.091*d);
+      if(alpha<.018)continue;
+      const x=e+clamp(-f.kx/f.k,-.55,.55)*.38*d, y=edge-d;
+      const z=f.inside+.6*pulse+.019*sin(i*1.72+j+f.t);
+      const A=P(x-.21,y,z),B=P(x+.47,y+.28*sin(2*i+.94*f.t+j),z);
+      const opacity=clamp(alpha*(.76+.22*sin(i*2.39+f.t*1.92+j*.47)));
+      if(j%3===1)line(c,A[0],A[1]+.9,B[0],B[1]+1,seaInk,1.28,opacity*.63);
+      segment(c,A,B,'#fffdf2',1.67+.93*cos(.64*i+j+f.t),opacity);
+    }
+  }
+}
+
 function insideLines(c,f){
   if(f.open===1)return;
   const points=[...outline(f.inside),[-68,415+10*f.open]],liquid=1-ease(.05,.93,f.open);
@@ -875,53 +1116,180 @@ function insideLines(c,f){
     let row=[];
     for(let x=-5;x<=1105;x+=5){
       const [e,n]=ray(x,y,f.inside),l=heads[clamp(round(e)+81,0,heads.length-1)];
+      if(n>l.n+7||n< -12||e<west(n)-4||e>east(n)+4){row.push([x,y]);continue}
       const field=pool(f,e,min(n,l.n),l),base=P(e,n,field)[1];
-      let dy=whorl(f,e,n)*(2.8+2.64*ease(217,400,y))*ease(0,17,l.n-n)*ease(2,17,n);
-      row.push([x,base+dy])
+      let dy=whorl(f,e,n)*(2.88+2.38*ease(217,400,y))*ease(0,12,l.n-n)*ease(2,17,n);
+      // The wake deforms the pool contour as well as carrying white water.
+      dy-=clamp((field-f.inside)*23,-2.7,3.5)*ease(0,2,l.n-n);
+      const drift=(1-f.open)*clamp(1.45*exposure(f,e,n));
+      const turn=sin(.13*x+2.76*j+.62*sin(.076*x-.42*f.gustPhase));
+      const irregular=.93*turn+.47*sin(.42*x+sin(x*.133+j)+.83*f.gustPhase+j*.97);
+      row.push([x,base+dy+drift*irregular])
     }
     for(let k=0;k<row.length-2;){
-      const a=k,b=min(row.length-1,k+10+floor(r()*13));
-      k=b+(r()<.48?floor(2+r()*6):0);
+      const a=k,b=min(row.length-1,k+2+floor(r()*6));
+      k=b+(r()<.67?floor(1+r()*5):0);
       const [e,n]=ray(row[(a+b)>>1][0],y,f.inside);
-      let alpha=(.095+.61*clamp(exposure(f,e,n)+.34*f.open))*(.44+.56*r());
-      path(c,row.slice(a,b+1));stroke(c,j%4===0?deep:ink,j%4===0?1.72:1.22,alpha*liquid);
-      if(r()>.55)segment(c,row[b-2],row[b],paper,1.73,alpha*liquid)
+      let alpha=(.055+.23*clamp(exposure(f,e,n)+.34*f.open))*(.41+.59*r());
+      alpha*=.90+.10*clamp(exposure(f,e,n)*1.6)*sin(.77*f.gustPhase+e*.73+j*1.7);
+      path(c,row.slice(a,b+1));stroke(c,j%4===0?deep:ink,j%4===0?1.13:.91,alpha*liquid);
+      if(r()>.58)segment(c,row[b-2],row[b],paper,1.20,alpha*liquid)
     }
   }
-  windMarks(c,f,1);c.restore()
+  creases(c,f);innerWash(c,f);c.restore()
+}
+// Trial 2. Only the eastern outer face. Sample recent local contacts with the
+// wall at earlier wave phases. This is an optical footprint, never a head
+// of water. Seeking in a replay reproduces the same patch of residual foam.
+function eastRemnant(f,e,n,z){
+  if(f.open>=1 || f.s.wave<=.06)return 0;
+  const zone=1-.62*ease(12,60,abs(n-92));
+  let acc=0;
+  const dt=min(.56,.14*f.s.period);
+  for(let i=0;i<17;i++){
+    const age=(i+.5)*dt;
+    const impact=sea(f,e,n,f.p-f.om*age);
+    acc+=ease(z-.285,z+.03,impact)*ease(.055,.245,impact-f.m)*exp(-age/4.6)*dt;
+  }
+  return (1-exp(-2.88*acc))*zone*(1-f.open)*ease(.06,.42,f.s.wave);
+}
+// Break up the foam margin with sweeping eddies and smaller, drifting flecks.
+// Outward offsets are in metres along the sea-side normal of the wall.
+function lace(c,xy,u,v,n,level,f,foam){
+  if(foam<.015)return;
+  const t=f.t,a=n+.63*t,b=n-.32*t;
+  const curl=.49*sin(.84*a+sin(.29*b))+.31*sin(1.74*b-.67*t)+.2*cos(3.72*a);
+  const spread=(1.17+3.55*foam)*(1+.41*curl+.16*sin(.28*n+1.15*t));
+  const at=(s,w)=>xy(s,breadth+w,level-.024*w+.04*sin(.83*a-w));
+  const key=.52*a+.88*cos(1.3*b+.31*t);
+  const edge=.11+.05*sin(3*b);
+  const root=at(u,edge),far=at(v,edge);
+  polygon(c,[root,far,at(v,spread),at(u,spread)],'#edf2df',foam*(.45+.14*curl));
+  segment(c,root,far,'#fffef7',2.7+1.4*curl,foam*.92);
+  for(let k=0;k<6;k++){
+    const p=key*(1.5+.28*k)-t*(.54+.09*k)+k*7.5;
+    const off=(.45+k+.35*sin(p))*spread/5;
+    const reach=.11+.38*(1+sin(2.53*p));
+    const light=foam*(1-.119*k)*(.73+.21*cos(2.8*p));
+    segment(c,at(u,off),at(v,off+reach),k>1&&cos(4.7*p)>.7?seaInk:'#fffef6',
+      1.45+.7*sin(p)+.45*cos(3.12*p),light);
+  }
 }
 function ramp(c,a,b,f,index){
-  let dx=b[0]-a[0],dy=b[1]-a[1],len=hypot(dx,dy);
-  let across=[-dy/len,dx/len];
+  const dx=b[0]-a[0],dy=b[1]-a[1],len=hypot(dx,dy);
+  const across=[-dy/len,dx/len];
   const xy=(s,w,z)=>P(a[0]+s*dx+w*across[0],a[1]+s*dy+w*across[1],z);
-  const solid=1-ease(3.52,3.85,f.m), count=max(4,Math.ceil(len/.64));
-  const near=index>=5;
-  const baseZ=near?f.m:f.inside;
+  const solid=1-ease(3.52,3.85,f.m),count=max(4,Math.ceil(len/.46)),front=index===3,near=index>=5;
+  if(solid<.0001)return;
   for(let j=0;j<count;j++){
-    let u=j/count,v=min(1,(j+1.06)/count);
-    let e=mix(a[0],b[0],u),n=mix(a[1],b[1],u),front=index===3;
-    let z=front?cap(e):lip,l=front?crest(f,e):null;
-    let head=front?l.rise:max(0,sea(f,e,n)-z);
-    let exposed=solid*(1-.91*ease(.01,.19,head));
-    let top=[xy(u,0,z),xy(v,0,z),xy(v,breadth,z),xy(u,breadth,z)];
-    let bottom=near?min(lip-.06,max(f.m,ledge(e+2,n),lip-.31-1.82*clamp((n-10)/120))):min(lip-.08,baseZ);
+    const u=j/count,v=min(1,(j+1.03)/count);
+    const e=mix(a[0],b[0],u),n=mix(a[1],b[1],u);
+    const l=front?crest(f,e):null;
+    const z=front?l.top:lip;
+    const zSea=front?l.z:sea(f,e,n);
+    const head=front?l.rise:max(0,zSea-z);
+    const mid=front?l.mid:0,inward=front?l.exit:0;
+    const film=max(head,.94*mid,.9*inward);
+    const expose=solid*(1-.96*ease(.002,.093,film));
+    const top=[xy(u,0,z),xy(v,0,z),xy(v,breadth,z),xy(u,breadth,z)];
+    const faceHeight=near?min(z,max(zSea,ledge(e+2,n),lip-.31-1.82*clamp((n-10)/120))):min(z,f.inside);
     const t=near?breadth:0;
-    const face=[xy(u,t,z),xy(v,t,z),xy(v,t,bottom),xy(u,t,bottom)];
-    polygon(c,face,carbon,exposed);segment(c,face[3],face[2],carbon,1.95,exposed);
-    if(near&&j%2===0)segment(c,face[0],face[3],'#7d8673',.86,.65*exposed);
-    polygon(c,top,j%3===0?'#858766':'#657357',exposed);
-    segment(c,top[0],top[1],carbon,1.86,exposed);
-    segment(c,top[3],top[2],deep,1.87,exposed);
-    if(j%4===0)segment(c,top[0],top[3],paper,.91,exposed*.49);
-    if(head>.002)segment(c,top[3],top[0],paper,2.45,solid*ease(.001,.16,head)*.81);
+    const face=[xy(u,t,z),xy(v,t,z),xy(v,t,faceHeight),xy(u,t,faceHeight)];
+    if(z-faceHeight>.002){
+      polygon(c,face,deep,expose);
+      segment(c,face[3],face[2],carbon,1.28,expose);
+      if(near&&j%4===0)segment(c,face[0],face[3],'#8ba497',.94,.66*expose);
+    }
+    polygon(c,top,j%4===0?'#858766':'#68785e',expose);
+    segment(c,top[0],top[1],carbon,1.37,expose);
+    segment(c,top[3],top[2],deep,1.37,expose);
+    if(j%6===0)segment(c,top[0],top[3],paper,.84,expose*.58);
     if(front){
-      let q=l.strength,tail=l.trace;
-      if(q+tail<.02)continue;
-      const landing=P(e,l.n-1.7,f.inside),crestP=P(e,l.n+.41,l.top+l.mid);
-      segment(c,crestP,landing,paper,3.1,q*.92);
-      const x=landing[0],y=landing[1]+.41*sin(.54*j+f.p);
-      line(c,x-1.8,y,x+1.7,y+.45,paper,1.86,min(1,q+tail));
-      line(c,x-2,y+.93,x+1.4,y+.85,deep,1.02,tail*.63)
+      // Draw the wetted part of each half of the crest separately. An
+      // advancing front can stop before reaching the inner edge.
+      const q=[head,mid,inward];
+      for(let m=0;m<2;m++){
+        const h=q[m],k=q[m+1];
+        if(h+k<.001)continue;
+        const x=breadth*(1-.5*m);
+        const wet=solid*ease(.0005,.057,max(h,k));
+        const out=xy(u,x,z+h),inside=xy(u,x-.5*breadth,z+k);
+        polygon(c,[out,xy(v,x,z+h),xy(v,x-.5*breadth,z+k),inside],'#78a69f',wet);
+        segment(c,out,inside,paper,1.84,wet*(.71+.19*sin(j*.97+3*f.t)));
+      }
+      if(inward>.001&&l.falls){
+        const air=ease(0,.075,inward)*l.falls;
+        const start=xy(u,0,z+inward),end=P(e,n-.72*air,f.inside+.45*l.landed);
+        c.beginPath();c.moveTo(...start);c.quadraticCurveTo(end[0],start[1],...end);
+        stroke(c,'#fffef7',2,air*.94)
+      }
+    }
+    // Transient foam along the seaward face. It can persist as the
+    // water draws back, even when there is no flow into the pool.
+    if((front||near)&&f.open<.99){
+      const faceN=front?l.n+breadth:n;
+      const impulse=ease(z-.22,z+.045,zSea)*ease(.06,.31,zSea-f.m);
+      const before=sea(f,e,faceN,f.p-f.om*.48), older=sea(f,e,faceN,f.p-f.om*1.10);
+      const trailing=ease(z-.19,z+.046,before)*ease(.055,.26,before-f.m);
+      const froth=max(impulse,trailing*.92,ease(z-.20,z+.045,older)*ease(.06,.29,older-f.m)*.79,
+        .56*ease(z-.12,z+.034,sea(f,e,faceN,f.p-f.om*1.65))*ease(.16,.42,z-f.m));
+      const fade=froth*(1-f.open)*ease(.025,.39,f.s.wave)*solid;
+      const memory=index===6?eastRemnant(f,e,n,z)*solid:0;
+      if(memory>.015)lace(c,xy,u,v,n,max(zSea,faceHeight),f,memory);
+      if(fade>.01){
+        const key=e*.49+n*.29;
+        const width=1.65+1.23*trailing+.61*sin(3*key+2.8*f.t);
+        const high=max(zSea,near?faceHeight:min(z-.07,zSea+.06));
+        const p=xy(u,breadth,high);
+        segment(c,p,xy(v,breadth,high),'#fffef7',width+1.35,.9*fade);
+        for(let k=0;k<4;k++){
+          const phase=key*(3.1+2*k)+k*1.9+f.t*(1.5+.19*k);
+          const w=breadth+.27+(.66+1.05*trailing)*k+.64*sin(phase);
+          const y=high-.055*k+.034*sin(phase*.67);
+          const s=xy(u,w,y),end=xy(v,w+.28*cos(phase),y-.015);
+          segment(c,s,end,k===3&&j%4===0?seaInk:paper,1.05+.9*(1+sin(phase))*.5,fade*(1-.175*k)*(.74+.25*cos(2*phase)));
+        }
+      }
+      if(near && index===6 && faceHeight<z-.015){
+        // Thin drainage is constrained to a previously wetted edge or a
+        // lower gap where the retained water actually reaches the outlet.
+        // The film runs down the OUTER face, shortening on the next rise.
+        const atGap=abs(((j*len/count+4.7)%13)-6.5)<.36;
+        const above=atGap?max(0,f.inside+chop(f,e-1,n)-retained):0;
+        const ebb=ease(.03,.2,f.inside-zSea);
+        const runoff=max(ease(z-.075,z+.07,before),.84*ease(z-.055,z+.10,older),
+            .52*ease(z-.028,z+.10,sea(f,e,faceN,f.p-f.om*1.49)));
+        // Some of the receding film remains visible as strands. Only
+        // drain a wet crest. The aerated water below may outlast this.
+        const lastWet=max(ease(z-.035,z+.065,sea(f,e,n,f.p-f.om*1.94)),
+                           .68*ease(z-.02,z+.07,sea(f,e,n,f.p-f.om*2.37)));
+        const fringe=.53+.27*sin(n*1.42+.31*f.t)+.2*cos(n*4.27-.78*f.t);
+        const sheet=ebb*max(.98*ease(.002,.05,above),runoff,.85*lastWet*fringe)*solid;
+        // A splash falling back down the outside can leave the face damp
+        // below a dry crest. Render glints below the local splash height,
+        // distinct from the bright, crest-to-water drainage strands.
+        if(memory>.04){
+          const a=.5*(u+v),height=z-faceHeight;
+          const reached=min(z-.012,max(before,older,faceHeight));
+          const shine=memory*ebb*fringe*ease(.025,.17,height);
+          if(reached>faceHeight+.01){
+            const toe=xy(a,breadth+.04,faceHeight);
+            segment(c,xy(a,breadth,reached),toe,'#c5ddd6',2.5,.68*shine);
+            const trace=.5+.5*sin(7.4*f.t+1.71*n+.4*sin(3*n));
+            segment(c,xy(a,breadth,mix(faceHeight,reached,trace)),toe,paper,1.2,.75*shine);
+          }
+        }
+        if(sheet>.005){
+          const where=(u+v)/2;
+          const end=xy(where,breadth+.09,faceHeight);
+          segment(c,xy(where,0,z),xy(where,breadth,z),paper,1.52,.63*sheet);
+          segment(c,xy(where,breadth,z),end,paper,1.96+1.05*fringe,.93*sheet);
+          const run=(f.t*2.65+j*.27)%1;
+          segment(c,xy(where,breadth+.035,mix(z,faceHeight,run*.62)),
+            xy(where,breadth+.08,mix(z,faceHeight,run)),paper,1.05,sheet*.84);
+          segment(c,end,xy(v,breadth+.27,faceHeight+.01),paper,2.05,.89*sheet);
+        }
+      }
     }
   }
 }
@@ -988,7 +1356,7 @@ function nearCoast(c,f){
   notice(c,33,top(33),39,17)
 }
 function lookout(c,f){
-  horizon(c,f);platform(c,f);insideLines(c,f);
+  horizon(c,f);breakers(c,f);platform(c,f);insideLines(c,f);
   // Reflection crosses open water and the pool with a break at the wall.
   skyTracks(c,f,(x,u)=>{
     let y=hz+4+u*135,[e,n]=ray(x,y,f.inside);
@@ -998,7 +1366,7 @@ function lookout(c,f){
   });
   // Continuous substructure through the corner and alongside the eastern ledge.
   const a=P(...walls[6],lip),b=P(...walls[7],lip),d=P(...walls[8],lip);
-  const dry=1-ease(2.38,3.46,f.m);
+  const dry=1-ease(2.28,3.02,f.m);
   polygon(c,[a,b,d,[d[0],d[1]+7],[b[0],b[1]+14],[a[0]+6,a[1]+12]],deep,dry);
   for(let i=0;i+1<walls.length;i++)ramp(c,walls[i],walls[i+1],f,i);
   fittings(c,f);nearCoast(c,f)
@@ -1123,7 +1491,7 @@ function vapour(c,f,h,w){
 function air(c,f,horizon,wide){
   const w=atmosphere(f.s),{day,cloud,night,gold,rain,fog}=w;
   w.cross=wide?f.ue*cosY-f.un*sinY:f.un;
-  f.weather=w;f.beam=w.beam;
+  f.weather=w;f.beam=w.beam;f.sheen=skySheen(w);
   const bodies=skyPositions(f.s.bodies,wide);f.lights=bodies;
   const h=wide?hz:V(-back,f.inside);
   c.save();c.beginPath();c.rect(0,0,W,horizon);c.clip();
