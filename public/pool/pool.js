@@ -595,6 +595,20 @@ function joinedRow(c,f,e,j,rows,x0,local){
         line(c,x-2,y+.52,x+2,y,paper,1.38,.32+.54*clamp(f.strength))
     }
   }
+  // Wind-ruffled highlights extend right across the joined surface.
+  if(j>0&&j<rows&&f.wind>.1&&j%2===0){
+    for(let k=1+(j%3);k<steps-1;k+=3){
+      const [x,y]=points[k],n=(x-shoreX-e*1.18)/SX;
+      const power=exposure(f,e,n)*patch(f,e,n);
+      const tilt=windWave(f,e,n),strength=clamp(power*ease(.1,.92,tilt)*1.5);
+      if(strength<.03)continue;
+      const dx=1.55+1.23*sin(.461*x+1.25*j+.52*f.gustPhase);
+      const dy=(points[k+1][1]-points[k-1][1])*.152*dx;
+      line(c,x-dx,y-dy+.48,x+dx,y+dy+.48,deep,1.0,.54*strength);
+      const light=ease(.06,.98,cos(2.37*j+.56*x+3.29*f.gustPhase+tilt));
+      line(c,x-dx*.63,y-dy*.63-.25,x+dx*.63,y+dy*.63-.25,paper,1.07,f.sheen*strength*(.24+light));
+    }
+  }
   const z=sea(f,e,edge+breadth*.5);
   if(z<local.top)segment(c,S(e,edge,local.top),S(e,edge+breadth,local.top),carbon,1.8,ease(0,.065,local.top-z))
 }
@@ -832,6 +846,12 @@ function sectionFittings(c,f){
     ladder(c,rail[0],V(-39.3,lip),1.19,-1,1.3*(1-f.open));
     c.restore()
   }
+  if(f.open===1){
+    const [x,y]=point(-4.3);
+    line(c,x,y,x,V(-4.3,lip),deep,1.32,.46);
+    line(c,x-4,y+.21,x+3.8,y-.08,paper,1.2,.87);
+    line(c,x-2.8,y+1.14,x+3.3,y+1.08,deep,.68,.62);
+  }
   notice(c,...point(-4.3),12*(lip+2.06-base(-4.3)),9.25)
 }
 
@@ -859,6 +879,205 @@ function ledge(e,n){
   return .05*mix(mix(reefs[p],reefs[p+1],x-i),mix(reefs[p+78],reefs[p+79],x-i),y-j)
 }
 function path(c,pts){c.beginPath();for(let v of pts)c.lineTo(...v)}
+// Trial 6. A high-tide skin of small wind crests, continuous across the
+// submerged coping. The underlying sea(), pool() and crest() are unaltered.
+const joinedWeight=f=>ease(.47,.99,f.open);
+function openChop(c,f){
+  const join=joinedWeight(f),power=clamp(f.strength);
+  if(join<=0||power<.004)return;
+  const r=random(2349), phase=f.gustPhase, total=f.compact?2230:3550;
+  // Distribute a lasting set of seeds in perspective, then transport them
+  // in metres along the wind. Respawn at zero opacity, including on scrubs.
+  for(let i=0;i<total;i++){
+    const a=r(),b=r(),seed=r(),twist=r(),shift=r(),glow=r();
+    const y0=hz+21+357*b**1.46,x0=a*(W+90)-45;
+    const [e0,n0]=ray(x0,y0,f.m);
+    const life=2.1+seed*3.6,u=(shift+f.t/life)%1;
+    const turn=.54*(twist-.5)+.11*sin(n0*.16+e0*.13+phase*.33);
+    const de=f.ue+turn*f.un,dn=f.un-turn*f.ue;
+    const drift=(u-.5)*life*(.82+.14*f.wind)*(.71+.54*glow);
+    const e=e0-de*drift,n=n0-dn*drift;
+    const along=e*f.ue+n*f.un,cross=e*f.un-n*f.ue;
+    const gust=patch(f,e,n);
+    // Exposure keeps the lee of the cliffs. Above the lip it no longer
+    // depends on the concrete. Two larger moving slicks break up the ink.
+    const ripple=windWave(f,e,n);
+    const band=.5+.29*sin(.197*along+.045*cross+.72*phase+.64*sin(.076*cross))
+                      +.21*cos(.081*along-.118*cross+.26*phase);
+    const energy=clamp(exposure(f,e,n)*gust*1.49)*join;
+    const fade=sin(PI*u)*ease(13,47,y0-hz);
+    const fold=sin(41*seed+.28*cross+.79*phase);
+    const bloom=fade*(.31+.69*band)*(.75+.25*fold);
+    const alpha=energy*bloom;
+    if(alpha<.024)continue;
+    const z=sea(f,e,n)+.025*ripple*power;
+    const [x,y]=P(e,n,z);
+    if(y<164||x< -27||x>W+27||y>558)continue;
+    const scale=clamp((y-hz)*.007,.82,1.95);
+    const len=(.39+1.16*glow+.43*bloom)*(.84+.36*cos(21*seed+.31*phase));
+    const [ax,ay]=P(e+dn*len,n-de*len,z);
+    const width=clamp(abs(ax-x),1.41+1.71*glow,10.5*scale);
+    const dx=(ax>=x?1:-1)*width;
+    const dy=clamp(ay-y,-1.17*scale,1.17*scale)+.42*scale*fold;
+    const A=[x-dx,y-dy],B=[x+dx,y+dy+.35*scale*ripple],mx=x+.55*fold*dx,my=y-scale*(.4+1.38*bloom);
+    c.beginPath();c.moveTo(...A);c.quadraticCurveTo(mx,my,...B);
+    c.quadraticCurveTo(x,my+scale*(1.6+1.5*bloom),...A);fill(c,deep,alpha*(1.23-.34*ease(225,385,y)));
+    if(glow>.19){
+      c.beginPath();c.moveTo(...A);c.quadraticCurveTo(mx,my-.74*scale,...B);
+      stroke(c,paper,scale*.82,alpha*(.58+.4*glow));
+    }
+    catchLight(c,f,A,mx,my,B,scale,seed,energy*fade*(.5+.5*band),bloom,fold,ripple,along,cross);
+  }
+}
+
+// The foreground is the promenade on the eastern side. Sample the same
+// advancing crest now and a little earlier. The bright edge rises first,
+// then a ragged trace of foam drifts back towards the sea for ~1.6 s.
+function shoreWash(c,f){
+  const tide=ease(3.82,4.46,f.m);
+  if(tide<=0||f.amp<.026)return;
+  const r=random(4856),edge=x=>450+.094*x;
+  const now=[],prior=[],wash=[],span=140;
+  for(let j=0;j<=span;j++){
+    const x=j*8, [e,n]=ray(x,edge(x),f.m);
+    const head=lag=>ease(.054,.304,sea(f,e,n,f.p-lag*f.om)-f.m);
+    now.push(tide*head(0)); prior.push(tide*head(.35));
+    wash.push(tide*(.46*head(.52)+.33*head(1.02)+.21*head(1.55)));
+  }
+  const read=(a,u)=>mix(a[floor(u)],a[floor(u)+1],u-floor(u));
+  // Trial 8. A crest leaves a patch of aerated water behind the rail.
+  // Sample the same wave at increasing delays out from the promenade.
+  // A smooth age profile lets the leading edge spread and fade even when
+  // the viewer scrubs backwards. No separate motion clock or random resets.
+  const foamSeed=random(7621),fronts=[];
+  for(let i=0;i<=12;i++)fronts.push([]);
+  for(let j=0;j<=span;j++){
+    const x=j*8, [e,n]=ray(x,edge(x),f.m);
+    for(let i=0;i<fronts.length;i++){
+      const z=sea(f,e,n,f.p-f.om*(.1+i*.255));
+      fronts[i].push(tide*ease(.048,.268,z-f.m));
+    }
+  }
+  // A thin broken wash at the foot of the wall, widening into soft,
+  // irregular curls with gaps of undisturbed water. Keep the rail on top.
+  for(let g=0;g<58;g++){
+    const root=g*19.7-8+10*(foamSeed()-.5),zone=foamSeed(),angle=foamSeed()*TAU;
+    const origin=clamp(root/8,0,span-1);
+    const reach=(.58+.43*zone)*(.92+.17*cos(.042*root+.34*f.p));
+    const shelf=.59+.30*cos(.031*root-.43*f.p)+.11*sin(.082*root+.31*f.p);
+    // Narrow pockets by the steps and wall keep some foam between sets.
+    const residue=(read(fronts[3],origin)+read(fronts[6],origin)+
+      .85*read(fronts[9],origin)+.58*read(fronts[12],origin))*.22;
+    for(let i=0;i<12;i++){
+      const u=i/12,phase=angle+.73*i+f.t*1.38;
+      const h=read(fronts[i],origin),before=read(fronts[i+1],origin);
+      const after=i?read(fronts[i-1],origin):read(now,origin);
+      const froth=(.56*h+.26*before+.18*after)*(.64+.48*shelf)*(.91+.18*zone);
+      const held=residue*(1-u)**1.25*(.48+.74*zone+.26*cos(phase+angle));
+      const mass=held+froth*(1-.79*u)*(.84+.16*cos(phase));
+      const gain=.81*clamp(1.47*mass)*(.76+.24*sin(phase*.86+angle));
+      const x=root+u*(13*sin(angle)-8*f.ue)+5.3*sin(phase*.54)+4.6*cos(i*4.15+angle);
+      // The first contact stays put. Spread the receding patch out from
+      // the rail and feather its outer edge. Preserve the wave and spray.
+      const fan=ease(.02,.50,u);
+      const spread=fan*(.18+.087*zone+.038*sin(.039*root+.33*f.p+angle));
+      const depth=(4+62*(1-(1-u)**1.48)*reach*(1+spread))*(1+.11*sin(phase));
+      const y=edge(x)-depth;
+      const width=(6+9*foamSeed()+7*u)*(1+.38*spread);
+      const curl=1.6*sin(phase)+1.37*cos(.14*root+i*.34+f.t);
+      const light=foamSeed(), split=foamSeed(),tilt=foamSeed()-.5;
+      if(gain<.018)continue;
+      // The water in each fan brightens before the bright rim breaks up.
+      c.beginPath();c.moveTo(x-width,y-width*.094);
+      c.quadraticCurveTo(x,y-6.7-3*light+curl,x+width,y+width*.094);
+      c.quadraticCurveTo(x+4,y+7.5+3*light+curl,x-width,y-width*.094);
+      fill(c,'#eff8ef',gain*.39);
+      const l=width*(.37+.53*split);
+      const dy=l*(.094+.46*tilt);
+      c.beginPath();c.moveTo(x-l,y-dy);c.quadraticCurveTo(x+tilt*l,y+curl*1.94,x+l,y+dy);
+      stroke(c,'#fffef8',1.27+1.5*light,gain*.90);
+      // Leave small pockets of pale water between the outer curls
+      // and the denser wash. Use the existing seeds and no new clock.
+      if(spread>.025 && light>.24){
+        const length=l*(.48+.34*light);
+        const base=y+depth*spread*(.44+.19*split);
+        const offset=tilt*width;
+        const a=gain*spread*(1.35+light);
+        c.beginPath();c.moveTo(x+offset-length,base-.56*dy);
+        c.quadraticCurveTo(x+offset,base-1.07*curl,x+offset+length,base+.56*dy);
+        stroke(c,'#fffdf1',1.21+1.1*split,a);
+      }
+      if(split>.28){
+        const xx=x+tilt*width,yy=y-3.4+.59*curl;
+        line(c,xx-.25*l,yy-.46,xx+.38*l,yy+.37*dy,'#fffff9',1.31,gain*.85);
+        dot(c,xx+l*.68,yy+.4*dy+.56*curl,.48+.88*light,paper,gain*.93);
+      }
+    }
+  }
+  // Local roughness and the steps break the run-up into short fans.
+  // Their roots follow the rail. Only a few coincident peaks spray
+  // appreciably above it, leaving some white wash between pulses.
+  for(let j=0;j<27;j++){
+    const x0=42*j+8*sin(j*2.9)+6;
+    const noise=.58+.23*sin(j*4.75)+.19*sin(j*2.17+1.63);
+    const u=clamp(x0/8,0,span-1),a=read(now,u),b=read(prior,u),w=read(wash,u);
+    const zone=.5+.3*cos(x0*.021+.88*f.p-.97)+.2*sin(x0*.039-.45*f.p);
+    const hit=clamp(1.83*(.63*a+.37*b)*noise*(.31+.69*ease(.23,.87,zone)));
+    const drift=.72*w+.28*b;
+    const h=6+33*hit+12*noise;
+    const spread=18+26*noise;
+    for(let k=0;k<23;k++){
+      const seed=r(),q=r(),turn=r(),salt=r();
+      const t=(f.t*(.93+q*.6)+seed)%1;
+      const offset=(turn-.5)*spread, x=x0+offset*(1+t);
+      const crown=hit*(1-.88*abs(turn-.5));
+      const rise=h*(.43+.71*salt)*4*t*(1-t)*crown;
+      const y=edge(x)-4-rise;
+      const len=(1.5+5*q)*(1.2-.42*t);
+      const alpha=clamp(1.84*crown*(1-.62*t));
+      if(alpha>.035){
+        const lean=offset*.22+.6*sin(k*2.97);
+        const dx=lean*.32,dy=(1-2*t)*len;
+        line(c,x-dx,y+dy,x+dx,y-dy,seaInk,2.2,alpha*.32);
+        line(c,x-dx,y+dy-1,x+dx,y-dy-1,'#fffdf4',1.06+2.48*q,alpha);
+        dot(c,x+lean,y-1-4*salt,1.3*salt+.32,paper,.93*alpha);
+      }
+      const pale=clamp((1.27-.79*t)*drift*(.61+.77*salt));
+      if(pale>.025){
+        const level=edge(x)-4-(13+37*noise)*t-.14*offset-3*sin(41*salt+f.t);
+        const length=1.46*len;
+        const foam=pale*sin(PI*t);
+        line(c,x-length,level+1,x+length,level+1.5+1.8*turn,deep,1.7,foam*.55);
+        line(c,x-length,level-1,x+length,level-.5+1.8*turn,'#fffff5',2.15,foam);
+      }
+    }
+  }
+  for(let i=0;i<910;i++){
+    const x=r()*1108-4,u=clamp(x/8,0,span-1),d=r(),seed=r(),size=r(),m=r();
+    const a=read(now,u),b=read(prior,u),tail=read(wash,u);
+    const splash=.7*a+.3*b;
+    const impact=splash*(1-d)**2,scum=tail*ease(.05,.36,d)*(1-.67*d);
+    const foam=clamp(impact*1.80+scum*1.91);
+    if(foam<.02)continue;
+    const wobble=sin(15*seed+2.74*f.t+.076*x);
+    const near=edge(x);
+    const water=d*(9+21*tail+12*b)*(1+.24*wobble);
+    const y=near-1.5-water-.72*wobble;
+    const len=(2+size*9)*(.83+.22*wobble),h=.91+.65*m+.72*impact;
+    const offset=.094*len+.9*wobble;
+    line(c,x,y+h,x+len,y+offset+h,seaInk,h,foam*.53);
+    line(c,x,y,x+len,y+offset,'#fffdf2',h*1.4,min(.99,foam*(.78+.41*m)));
+    if(splash>.08&&d<.27){
+      // A short spray at contact, then a downward arc. The pavement
+      // and rail are drawn in front to keep the water on the seaward side.
+      const life=(f.t*(1.6+.65*size)+seed*11)%1;
+      const lift=(5+21*m)*4*life*(1-life)*splash;
+      const xx=x+life*(size-.52)*11;
+      dot(c,xx,near-1-lift,.49+1.25*size,paper,splash*(1-life*.64));
+    }
+  }
+}
+
 function horizon(c,f){
   air(c,f,hz,true);
   for(let j=0;j<3;j++){
@@ -871,20 +1090,28 @@ function horizon(c,f){
   let g=c.createLinearGradient(0,hz,0,520);
   g.addColorStop(0,'#b3cbcb');g.addColorStop(.3,'#9ebdbb');g.addColorStop(1,'#cfdfd0');
   c.fillStyle=g;c.fillRect(0,hz+1,W,H);
-  const r=random(154);
+  const r=random(154),joined=joinedWeight(f)*ease(.02,.32,f.strength);
   for(let y=hz+3,j=0;y<544;y+=2.6+(y-hz)*.029,j++){
     const row=[];
     for(let x=-4;x<W+5;x+=4){
       let [e,n]=ray(x,y,f.m),dy=0;
       if(y<hz+46)dy=(.4+.44*f.strength)*(.7*sin(x*.046+f.t+1.36*j)+.34*sin(1.95*j-x*.103+f.t));
       else dy=P(e,n,sea(f,e,n))[1]-y;
+      if(joined>0&&y>hz+24){
+        const wind=exposure(f,e,n)*patch(f,e,n);
+        const pen=.58*windWave(f,e,n)+.49*whorl(f,e,n);
+        dy+=joined*ease(27,75,y-hz)*(1.38+1.1*ease(62,295,y-hz))*
+              (pen+.94*wind*sin(.146*x+j*2+.5*sin(.049*x+.4*f.t)+f.gustPhase*.61))
+      }
       row.push([x,y+dy+.39*cos(.17*x+j*f.p*.025+j)*f.strength])
     }
     for(let k=0;k<row.length-1;){
       let a=k,b=min(row.length-1,k+6+floor(r()*22));
       k=b+floor(r()*9);
-      path(c,row.slice(a,b+1));stroke(c,j%4===0?deep:ink,1+r()*.73,(.16+.42*r())*(.46+.54*clamp(f.strength)));
-      if(r()>.53)segment(c,row[a],row[a+2]||row[b],paper,1.46,.61)
+      const soften=joined*ease(4,52,y-hz);
+      const w=1+r()*.73,alpha=(.16+.42*r())*(.46+.54*clamp(f.strength));
+      path(c,row.slice(a,b+1));stroke(c,j%4===0?deep:ink,w,alpha*(1-.73*soften));
+      if(r()>.53)segment(c,row[a],row[a+2]||row[b],paper,1.46,.61*(1-.65*soften))
     }
   }
 }
@@ -1356,7 +1583,7 @@ function nearCoast(c,f){
   notice(c,33,top(33),39,17)
 }
 function lookout(c,f){
-  horizon(c,f);breakers(c,f);platform(c,f);insideLines(c,f);
+  horizon(c,f);breakers(c,f);platform(c,f);insideLines(c,f);openChop(c,f);
   // Reflection crosses open water and the pool with a break at the wall.
   skyTracks(c,f,(x,u)=>{
     let y=hz+4+u*135,[e,n]=ray(x,y,f.inside);
@@ -1369,7 +1596,7 @@ function lookout(c,f){
   const dry=1-ease(2.28,3.02,f.m);
   polygon(c,[a,b,d,[d[0],d[1]+7],[b[0],b[1]+14],[a[0]+6,a[1]+12]],deep,dry);
   for(let i=0;i+1<walls.length;i++)ramp(c,walls[i],walls[i+1],f,i);
-  fittings(c,f);nearCoast(c,f)
+  fittings(c,f);shoreWash(c,f);nearCoast(c,f)
 }
 
 // North up. Same mapped polygon, wind shelter and speed as the two perspective views.
