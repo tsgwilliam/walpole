@@ -1166,35 +1166,167 @@ function breakers(c,f){
   }
 }
 
+// Trial 10. The 3 m terrain grid still controls the broad extent of exposure.
+// Finer fractures, rock pools and the channel outside the east wall are an
+// illustration informed by the 27 December views, not surveyed soundings.
+// Bake the cliff projection once. Only the wet margin and reflections change.
+let reefPlate;
+function carveReef(){
+  const scale=1.6,top=200,width=round(W*scale),height=round(360*scale);
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=height;
+  const c=canvas.getContext('2d');
+  const count=width*height;
+  const bank=new Float32Array(count),bed=new Float32Array(count);
+  const shape=new Uint8Array(count),wash=new Uint8Array(count);
+  const r=random(273612),table=new Float32Array(65536);
+  for(let i=0;i<table.length;i++)table[i]=r()*2-1;
+  function mottling(x,y){
+    const i=floor(x),j=floor(y),u=x-i,v=y-j;
+    const a=(j&255)*256,b=((j+1)&255)*256,s=i&255,t=(i+1)&255;
+    return mix(mix(table[a+s],table[a+t],u),mix(table[b+s],table[b+t],u),v);
+  }
+  const ground=c.createImageData(width,height),rgba=ground.data;
+  const colours=[[52,64,60],[67,75,63],[98,99,77],[130,127,94],[166,153,113],[195,177,133],[219,203,163]];
+  const glints=[];
+  for(let j=0;j<height;j++){
+    const y=top+(j+.5)/scale;
+    const h=mix(1.12,2.53,ease(228,401,y));
+    for(let i=0;i<width;i++){
+      const x=(i+.5)/scale,idx=j*width+i,px=4*idx;
+      const [e,n]=ray(x,y,h);
+      if(n>240||e< -134||n<1||y>456+.094*x)continue;
+      const d=e-(n>32.9?east(n):94.7+.323*(n-32.9));
+      if(n<seaward(e)-2 && d< -1.5 && e>west(n)+1)continue;
+      const u=e+.34*n,v=n-.27*e;
+      // Larger ledges, fractured plates and little seams of exposed chalk.
+      const a=mottling(u*.102,v*.078);
+      const b=mottling(.272*u+.72*a,.244*v-.26*a);
+      const k=mottling(.87*u+.91*b,.76*v+.25*a);
+      const chips=mottling(2.12*u+.73*k,2.12*v-.35*b);
+      const rough=.52*b+.30*k+.18*chips;
+      const shade=.50*a+.32*b+.12*k+.06*chips;
+      const near=1-ease(26,61,n+4*b);
+      const coarse=ledge(e,n)+.115*rough+.068*shade;
+      // The wall-side groove opens out near the seaward end. A subsidiary
+      // branch crosses the lower shelf. Neither passes through the coping.
+      const spine=11.9+2.75*sin(.082*n+.6)+1.35*cos(.173*n)-.049*(n-83);
+      const main=1.48+1.06*a+.57*sin(.19*n)+2.2*ease(135,168,n)
+        -abs(d-spine+1.88*rough+.61*shade+.33*chips);
+      const fork=1.14+.54*a-abs(d-spine-.36*(n-92)+1.12*sin(n*.128)+2.45*rough);
+      const neck=.43+.54*b-abs(d-1.48+.56*k+.28*chips)+1.23*ease(118,156,n);
+      const spur=.67+.46*a-abs(d-spine-.49*(n-49)-1.65*cos(.24*n)+1.49*rough);
+      const inlets=max(main,fork-5*(1-ease(84,105,n)),neck,
+        spur-4*(1-ease(44,54,n)+ease(74,86,n)));
+      const groove=e>30?inlets:-10;
+      const shorePool=near*(.655+.107*sin(.36*u))+shade+.24*rough;
+      const pocket=.76*b+.31*a+.34*k+.19*chips-.728;
+      const cavity=max(groove*.66,.94*shorePool-.68+.087*chips,pocket);
+      // The low basins keep reflective water when the surrounding chalk dries.
+      const land=1-ease(-.028,.036,cavity);
+      const limit=min(239-n,e+133);
+      const z=min(2.94,coarse-max(0,5-limit)*.22-max(0,e-119)*.022);
+      if(z<-.48)continue;
+      bank[idx]=z+.08*k+.05*chips-.19*(1-land)-.044*clamp(2+groove,0,2);
+      bed[idx]=z+.035*b;
+      shape[idx]=round(255*land);
+      const sky=clamp(.59+.29*a+.14*k+.11*near+.08*sin(.18*x+.88*y));
+      wash[idx]=round(255*sky);
+      // Lighter patches in the landward band, interrupted by wet shelves.
+      const seam=abs(n-48+4.9*sin(e*.18)+3.65*a+1.23*b);
+      const sandBar=(1-ease(.7,7.5,seam))*ease(14,23,d);
+      const strand=near*ease(-.23,.32,shade+.15*b)+sandBar*1.34;
+      const light=max(0,.51*k+.44*chips+.2*b);
+      const tone=clamp(1.37-1.43*a+.78*b+.59*chips+1.24*light+2.82*strand,0,5.99);
+      const l=floor(tone),q=.35*(tone-l),A=colours[l],B=colours[l+1];
+      for(let p=0;p<3;p++)rgba[px+p]=mix(A[p],B[p],q);
+      rgba[px+3]=255;
+    }
+  }
+  c.putImageData(ground,0,0);
+  c.scale(scale,scale);c.translate(0,-top);c.lineJoin=c.lineCap='round';
+  // Low, uneven faces in foreshortening. Draw their lower edges first,
+  // then a broken sunward plane, chalk chips and split, dark seams.
+  const stone=random(71331);
+  for(let j=0;j<26300;j++){
+    const x=stone()*W,y=top+stone()*345;
+    const idx=floor((y-top)*scale)*width+floor(x*scale);
+    if(!shape[idx]||bank[idx]<.05)continue;
+    const perspective=clamp((y-hz)/174,.45,1.95);
+    const size=stone(),w=(.61+4.12*size*size)*perspective;
+    const ht=(.34+.21*stone())*w*clamp(perspective,.57,1.16);
+    const a=stone(),b=stone(),t=stone(),p=stone(),tilt=(a-.5)*ht*.67;
+    const groundTone=ground.data[idx*4];
+    if(groundTone>165&&t<.81)continue;
+    const pale=groundTone>120||p>.91-.27*ease(52,90,groundTone);
+    c.beginPath();c.moveTo(x-w,y+tilt);c.lineTo(x-w*.67,y-ht*(.83+.45*b));
+    c.lineTo(x+w*(.14+t*.42),y-ht*(.54+a*.84));
+    c.lineTo(x+w,y-tilt);c.lineTo(x+.77*w,y+ht*.44);
+    c.lineTo(x-w*b*.83,y+.35*ht);c.closePath();
+    fill(c,pale?'#584f3c':'#203837',.5+.38*b);
+    c.beginPath();c.moveTo(x-w,y+tilt);c.lineTo(x-w*.67,y-ht*(.83+.45*b));
+    c.lineTo(x+w*(.14+t*.42),y-ht*(.54+a*.84));
+    c.lineTo(x+w*.72,y-.4*ht-tilt);c.lineTo(x-w*.32,y-.14*ht);c.closePath();
+    fill(c,pale?(t>.44?'#ece1b9':'#cbbb8e'):(t>.35?'#878569':'#afb08b'),.41+.51*p);
+    if(w>1.45&&p>.34)line(c,x-.64*w,y-ht*(.83+.45*b),x+.22*w,y-ht*(.54+a*.84),paper,.63+.34*a,.32+.45*t);
+    if(w>2.4&&a>.56)line(c,x-.44*w,y+.18*ht,x+.46*w,y-.12*ht,deep,.65,.57);
+  }
+  // Broken ink line and fine pale edge on the small retaining ledges.
+  for(let k=0;k<23500;k++){
+    const x=r()*W,y=top+r()*336,i=floor((y-top)*scale)*width+floor(x*scale);
+    if(!bed[i]||!shape[i])continue;
+    const l=r()*1.84+.42;
+    if(shape[i+width*3]<140){
+      line(c,x-l,y,x+l,y+.38,deep,1.1,.7);
+      if(k%2)line(c,x-l*.61,y+1.36,x+l,y+1.09,paper,.77,.72)
+    }else if(shape[i-width*3]<130)line(c,x-l*.48,y-.57,x+l,y-.82,paper,.78,.66);
+    else if(r()>.53)line(c,x-l*.43,y,x+l*.51,y-.21,(k%4?deep:paper),.58,.49);
+  }
+  const rock=c.getImageData(0,0,width,height).data;
+  // Stable locations for small travelling highlights. Limit each stroke
+  // to the part of a shallow channel which can actually catch the sky.
+  for(let j=0;j<3550;j++){
+    const x=r()*W,y=top+r()*338,idx=floor((y-top)*scale)*width+floor(x*scale);
+    if(bed[idx]>.12&&shape[idx]<95)glints.push([x,y,idx,r(),r()]);
+  }
+  return {canvas,c,top,width,height,bank,bed,shape,wash,rock,ground,glints,last:-999};
+}
 function platform(c,f){
-  if(f.m>3.15)return;
-  const r=random(102);
-  for(let y=hz+53;y<535;y+=3.66){
-    let row=[];
-    function capRow(){
-      if(row.length>=2){
-        let a=row[0],b=row[row.length-1];
-        path(c,row);c.lineTo(b[0],b[1]+6.7);c.lineTo(a[0],a[1]+6.7);c.closePath();fill(c,'#bfc0a5');
-        path(c,row);stroke(c,'#615e49',.81,.31);
-        for(let i=1;i<row.length-2;i+=4+Math.floor(r()*8)){
-          let p=row[i];
-          line(c,p[0],p[1]+1.4,p[0]+4+5*r(),p[1]+1.87,i%2?paper:'#687558',1.04,.61)
-        }
-      }
-      row=[]
+  if(f.m>=3.15)return;
+  const a=reefPlate||(reefPlate=carveReef());
+  const level=round(f.m*500)/500;
+  if(a.last!==level){
+    // Shallow edges darken before drowning. A soft tidal margin replaces
+    // the dry stipple with the moving sea already drawn underneath.
+    const {bank,bed,shape,wash,rock,ground}=a,out=ground.data;
+    for(let i=0;i<bank.length;i++){
+      const p=i*4,water=bed[i]-level;
+      if(!bed[i]||water<-.17){out[p+3]=0;continue}
+      const rise=bank[i]-level;
+      const dry=shape[i]/255*ease(-.018,.083,rise);
+      const wet=.83+.17*ease(.03,.41,rise);
+      const blue=wash[i]/255,pearl=1-ease(.01,.19,rise);
+      const sky=blue*31-10*pearl;
+      const clear=ease(-.17,.045,water);
+      out[p]=mix(161+sky,rock[p]*wet,dry);
+      out[p+1]=mix(189+sky*.89,rock[p+1]*wet,dry);
+      out[p+2]=mix(188+sky*.84,rock[p+2]*wet,dry);
+      out[p+3]=255*clear*(.90+.10*dry);
     }
-    for(let x=-5;x<1112;x+=4){
-      let [e,n]=ray(x,y,f.m);
-      if(n>240||n<3||e<-133||(e>west(n)&&e<east(n)&&n<seaward(e))){capRow();continue}
-      let h=ledge(e,n);
-      if(e>120)h-=.028*(e-120);
-      if(n<31)h+=.011*(31-n);
-      const a=.112*sin(x*.053+y*.19)+.14*sin(x*.018-y*.084)+.10*cos(x*.15+y*.21)+.12*(r()-.5);
-      const cover=h+a-f.m;
-      if(cover<0||(cover<.35&&cos(y*.39+x*.049+a*8)<-.54)){capRow();continue}
-      row.push([x,y-1.16+a*4.1+.72*sin(.071*x+.19*y)+2.6*sin(x*.027+y*.052)+1.8*cos(x*.007-y*.067)])
-    }
-    capRow()
+    a.c.putImageData(ground,0,0);
+    a.last=level;
+  }
+  c.drawImage(a.canvas,0,a.top,W,360);
+  const light=f.sheen;
+  if(light<=.01)return;
+  for(const [x,y,index,u,v] of a.glints){
+    const cover=ease(-.08,.17,a.bed[index]-level);
+    const phase=u*39+f.t*(.83+.79*v+.049*f.wind);
+    const gleam=light*cover*ease(-.14,.99,sin(phase+.45*sin(.18*x+.014*y+.64*f.t)));
+    if(gleam<.03)continue;
+    const w=(.56+2.39*v)*(.58+.60*gleam),xx=x+.66*cos(phase);
+    if(u>.55)line(c,xx-w*1.25,y+.84,xx+w*.94,y+.66,ink,.87,.31*gleam);
+    line(c,xx-w,y,xx+w,y-.12,paper,.81+.38*u,.74*gleam);
   }
 }
 function outline(z){
