@@ -1166,7 +1166,7 @@ function breakers(c,f){
   }
 }
 
-// Trial 10. The 3 m terrain grid still controls the broad extent of exposure.
+// Trial 11. The 3 m terrain grid still controls the broad extent of exposure.
 // Finer fractures, rock pools and the channel outside the east wall are an
 // illustration informed by the 27 December views, not surveyed soundings.
 // Bake the cliff projection once. Only the wet margin and reflections change.
@@ -1188,7 +1188,7 @@ function carveReef(){
   }
   const ground=c.createImageData(width,height),rgba=ground.data;
   const colours=[[52,64,60],[67,75,63],[98,99,77],[130,127,94],[166,153,113],[195,177,133],[219,203,163]];
-  const glints=[];
+  const glints=[],inlet=new Uint8Array(count);
   for(let j=0;j<height;j++){
     const y=top+(j+.5)/scale;
     const h=mix(1.12,2.53,ease(228,401,y));
@@ -1230,6 +1230,7 @@ function carveReef(){
       bank[idx]=z+.08*k+.05*chips-.19*(1-land)-.044*clamp(2+groove,0,2);
       bed[idx]=z+.035*b;
       shape[idx]=round(255*land);
+      inlet[idx]=round(255*ease(-.27,.57,groove));
       const sky=clamp(.59+.29*a+.14*k+.11*near+.08*sin(.18*x+.88*y));
       wash[idx]=round(255*sky);
       // Lighter patches in the landward band, interrupted by wet shelves.
@@ -1289,7 +1290,7 @@ function carveReef(){
     const x=r()*W,y=top+r()*338,idx=floor((y-top)*scale)*width+floor(x*scale);
     if(bed[idx]>.12&&shape[idx]<95)glints.push([x,y,idx,r(),r()]);
   }
-  return {canvas,c,top,width,height,bank,bed,shape,wash,rock,ground,glints,last:-999};
+  return {canvas,c,top,width,height,bank,bed,shape,wash,rock,ground,glints,inlet,last:-999};
 }
 function platform(c,f){
   if(f.m>=3.15)return;
@@ -1317,6 +1318,7 @@ function platform(c,f){
     a.last=level;
   }
   c.drawImage(a.canvas,0,a.top,W,360);
+  reefSurf(c,f,a);
   const light=f.sheen;
   if(light<=.01)return;
   for(const [x,y,index,u,v] of a.glints){
@@ -1328,6 +1330,178 @@ function platform(c,f){
     if(u>.55)line(c,xx-w*1.25,y+.84,xx+w*.94,y+.66,ink,.87,.31*gleam);
     line(c,xx-w,y,xx+w,y-.12,paper,.81+.38*u,.74*gleam);
   }
+}
+// The forecast supplies the incoming wave train. A connected footprint
+// restricts its run-up to ledges and cuts the sea can reach. This is an
+// illustration in the existing camera projection, not a depth survey.
+function reefPaths(a){
+  const w=W,h=360,size=w*h,canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  const g=canvas.getContext('2d'),frame=g.createImageData(w,h);
+  const bottom=new Int16Array(size),sill=new Uint16Array(size);
+  const worldE=new Float32Array(size),worldN=new Float32Array(size);
+  const grain=new Float32Array(size),samples=new Int32Array(size);
+  const bands=Array.from({length:355},()=>[]);
+  const q=new Int32Array(size),indices=new Int32Array(size);
+  let count=0;
+  sill.fill(65535);bottom.fill(9999);
+  // Find the lowest connected route back to the open sea by gradually
+  // raising the flood height (centimetre buckets). A closed rock pool
+  // keeps its sky reflection even when its floor lies below sea level.
+  for(let j=0;j<h;j++){
+    const y=a.top+j+.5,z=mix(1.12,2.53,ease(228,401,y));
+    const row=floor((j+.5)*1.6)*a.width;
+    for(let x=0;x<w;x++){
+      const i=j*w+x,s=row+floor((x+.5)*1.6);
+      if(!a.bed[s])continue;
+      const [e,n]=ray(x+.5,y,z);
+      if(n<seaward(e)+.35&&e>west(n)-.35&&e<(n>32.9?east(n):94.7+.323*(n-32.9))+.35)continue;
+      const channel=a.inlet[s]/255,stone=a.shape[s]/255;
+      const low=mix(a.bed[s]-.11-.34*channel,a.bank[s],stone);
+      bottom[i]=clamp(round(low*100),0,354);
+      worldE[i]=e;worldN[i]=n;samples[i]=s;
+      indices[count++]=i;
+      grain[i]=.38*sin(.72*e+.41*n)+.21*cos(e*1.6-n*.75)+.27*sin(n*1.32-.48*e)
+        +.14*cos(e*.28+n*.36);
+      if(n>231||!j||e< -131){
+        sill[i]=bottom[i];bands[sill[i]].push(i);
+      }
+    }
+  }
+  function feed(i,b){
+    if(bottom[i]>354||sill[i]!==65535)return;
+    const threshold=max(bottom[i],b);
+    sill[i]=threshold;bands[threshold].push(i)
+  }
+  for(let b=0;b<bands.length;b++){
+    const layer=bands[b];
+    for(let j=0;j<layer.length;j++){
+      const i=layer[j],x=i%w;
+      if(x>0)feed(i-1,b);
+      if(x<w-1)feed(i+1,b);
+      if(i>=w)feed(i-w,b);
+      if(i<size-w)feed(i+w,b);
+    }
+  }
+  return {w,h,canvas,g,frame,indices,count,samples,bottom,sill,worldE,worldN,grain,q,
+    last:NaN,lastAmp:NaN,length:0};
+}
+function reefSurf(c,f,a){
+  if(f.m>=3.13||f.amp<=.012)return;
+  const v=a.paths||(a.paths=reefPaths(a));
+  const {frame,g,canvas,indices,count,samples,bottom,sill,worldE,worldN,grain,q}=v;
+  const d=frame.data,amp=min(.48,f.amp),level=round(f.m*200)*.005;
+  const reach=round(amp*100)/100;
+  const flood=f.s.rising?1:.74;
+  const force=ease(.022,.185,amp)*(1-ease(2.65,3.08,level));
+  if(force<=0)return;
+  // Cache only the wet margin and the water in the channels. The highest
+  // dry rock faces and deeper water need no per-frame shading.
+  if(v.last!==level||v.lastAmp!==reach){
+    v.last=level;v.lastAmp=reach;v.length=0;d.fill(0);
+    for(let j=0;j<count;j++){
+      const i=indices[j],s=samples[i];
+      const gap=a.bed[s]-level;
+      if(gap< -(.20+reach*1.58))continue;
+      if(sill[i]*.01-level>.05+reach*1.44 && (a.shape[s]>125||!a.inlet[s]))continue;
+      q[v.length++]=i;
+    }
+  }
+  const front=f.p,ky=f.ky,kx=f.kx;
+  const strength=.73+.27*clamp(f.strength);
+  const attenuation=1-.43*ease(2.12,2.54,level);
+  const drift=clamp(f.strength*1.05)*(.91+.09*cos(f.gustPhase*.43));
+  // Keep the ink flecks at reproducible locations as the tide is scrubbed.
+  const stipple=v.stipple||(v.stipple=new Float32Array(v.w*v.h));
+  if(!v.grained){
+    const r=random(11973);
+    for(let j=0;j<count;j++)stipple[indices[j]]=r()-.5;
+    v.grained=true;
+  }
+  const accents=a.accents||(a.accents=document.createElement('canvas'));
+  if(!a.fleck){
+    accents.width=W*1.6;accents.height=360*1.6;
+    a.fleck=accents.getContext('2d');a.fleck.scale(1.6,1.6);a.fleck.translate(0,-a.top);
+    a.fleck.lineCap='round'
+  }
+  a.fleck.clearRect(0,a.top,W,360);
+  for(let j=0;j<v.length;j++){
+    const i=q[j],s=samples[i],p=i*4,e=worldE[i],n=worldN[i],noise=grain[i];
+    const cut=a.inlet[s]/255,rock=a.shape[s]/255;
+    const depth=level-.01*bottom[i],height=a.bed[s]-level;
+    const gap=.01*sill[i]-level;
+    const linked=1-ease(.03*amp,amp*1.12+.01,gap);
+    const rim=1-ease(.09+amp*.45,.18+amp*1.55,-height);
+    const channel=cut*(1-rock);
+    // Turn the front towards the shore through the shallow eastern runnels.
+    // The offset is continuous along each fork. The carrier stays locked
+    // to the same phase, period and bearing as the sea outside the wall.
+    const bypass=ease(33,53,e)*(1-ease(134,172,n));
+    const bend=bypass*(n-161)*(.12*ky+.15*abs(kx));
+    const path=(n-L-breadth)*ky+e*kx+bend;
+    const u=path+front+.49*noise+.31*sin(e*.25+n*.14);
+    const lump=sin(.176*e+.103*n+.32*front+.12*path);
+    const train=.75+.18*lump+.115*sin(.44*e-.19*n-.31*front);
+    const peak=cos(u),wake=sin(u);
+    const flake=stipple[i];
+    const fray=.47*sin(.56*e+.94*n+.55*front)+.29*cos(1.64*e-1.05*n-.49*front)+.64*flake;
+    const ridge=.77*peak+.23*cos(.81*path+.867*front+1.343+e*.085);
+    const push=amp*train*(.87*ridge+.18*peak*peak+.11*wake);
+    const swash=linked*ease(-.022,.055,depth+push)*rim;
+    const lift=ease(-.16,.22,ridge);
+    const surge=swash*ease(-.055,.07,push)*lift;
+    // Short breaking lips form only where a crest meets the shoal.
+    // A ragged white crest trails off into aerated water behind the front.
+    const shore=ease(-.12*amp,amp*.45+.06,height+.95*amp+.045)
+      *(1-ease(.02,.07+amp*.95,height));
+    const breaking=shore*linked*strength*attenuation*(1-.71*channel)
+      *ease(.57,.92,train+.20*noise+.13*fray)*ease(.53,.89,ridge-.12*wake+.15*fray+.12*noise);
+    const lace=ease(.18,.88,ridge+.54*wake+.39*noise)*shore*linked*ease(.51,.92,train)*attenuation;
+    // Most of the travelling water is clear. A dark leading stroke and
+    // narrow pale folds run inland, then drain back past the same stones.
+    const retreat=cos(.61*path-.41*front-.89*noise);
+    const run=channel*rim*linked*flood;
+    // When a sill still separates this cut from the sea, only little
+    // wind ripples are visible. No incoming pulse jumps the dry shelf.
+    let flutter=0;
+    if(channel>0 && linked<1){
+      const w=.98*(e*f.ue+n*f.un)+1.62*f.gustPhase+.74*noise;
+      flutter=channel*(1-linked)*drift*(.68*sin(w)+.36*sin(1.77*w+.32*n+noise));
+    }
+    const stream=flutter+run*(.69*peak+.23*cos(2*u+.5*noise)+.23*retreat+.18*fray);
+    const glint=.61*max(0,flutter)+run*ease(.51,1.06,peak-.20*wake+.26*noise+.19*fray)*(.56+.44*train);
+    const lip=ease(.52,.94,peak-.32*wake+.22*fray+.17*noise);
+    const margin=linked*rim*ease(-.04,.04,push+depth)*(1-ease(.04,.18,depth+push));
+    const spray=margin*ease(.08,.57,noise+fray+.18)*lip*strength*attenuation;
+    const wet=rock*surge*(1-ease(.015,.15+amp*.28,depth))*.92;
+    const shadow=swash*ease(.05,.73,-wake)*ease(-.48,.37,ridge)*shore;
+    const milk=clamp((1.36*breaking+.28*lace+.62*glint+.73*spray)*(.92+.32*fray));
+    const dark=clamp(.65*shadow+max(0,-stream)*.62);
+    const clear=clamp(wet+abs(stream)*.26+surge*.26*shore+.17*lace);
+    const white=milk*(1-.21*dark),blue=clear*(1-white),green=dark*(1-white)*(1-clear);
+    const alpha=white+blue+green;
+    if(alpha<.012){d[p+3]=0;continue}
+    // A fine paper edge and short broken hatch marks catch the curling lip.
+    const mark=force*(.92*breaking+.52*lace+.74*glint+.75*spray);
+    if(mark>.14&&flake>.29+.045*ease(230,384,a.top+floor(i/W))){
+      const c=a.fleck,x=i%W,y=a.top+floor(i/W),grainY=.61*fray;
+      const length=(1.55+2.78*(flake-.18)+1.86*noise)*clamp((y-hz)/119,.74,1.45);
+      const opacity=clamp((mark-.14)*1.45);
+      const curl=(.25*noise+.43*fray)*length;
+      if(flake>.39)line(c,x-.52*length,y+1.1,x+.58*length,y+curl+1.08,deep,.72,.41*opacity);
+      c.beginPath();c.moveTo(x-.71*length,y+grainY);
+      c.quadraticCurveTo(x,y-.73+grainY,x+.72*length,y+curl+.16);
+      stroke(c,'#fffceb',.65+.66*flake,opacity);
+      if(flake>.416)dot(c,x+.34*length,y-.73-.96*abs(noise),.37+.56*flake,'#fffeee',.87*opacity);
+    }
+    const foam=238+13*noise+11*fray;
+    d[p]=(white*foam+blue*(153+noise*23)+green*32)/alpha;
+    d[p+1]=(white*(foam+3)+blue*(189+noise*14)+green*79)/alpha;
+    d[p+2]=(white*(foam-12)+blue*(181+noise*10)+green*83)/alpha;
+    d[p+3]=round(255*alpha*force);
+  }
+  g.putImageData(frame,0,0);
+  c.drawImage(canvas,0,a.top);c.drawImage(accents,0,a.top,W,360)
 }
 function outline(z){
   return walls.map(q=>P(...q,z))
