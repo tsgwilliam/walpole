@@ -616,7 +616,7 @@ function section(c,f){
   const h=V(-back,3.5);air(c,f,h+22,false);
   if(!landscape)landscape=makeLayer(profileLand);image(c,landscape);
   // The slant of the wall follows the easting of the mapped outer wall.
-  const rows=84, cols=229;
+  const rows=84, cols=229, tonal=shelteredInk(f);
   let arrival=[];
   // Front slices stop at the waterline on the beach, including the high-water swash.
   c.save();c.beginPath();c.moveTo(W,0);c.lineTo(U(-back,f.shore)-2,0);
@@ -676,7 +676,9 @@ function section(c,f){
           let alpha=(j===rows?.78:(.10+.52*signal)*(.68+.31*sin(i*.087+j*.79)));
           c.beginPath();
           for(let k=i;k<=endi;k++)c.lineTo(mix(x0,front,k/cols),inside[k]);
-          const grit=(1-f.open)*clamp(power*1.7)*(j===rows?0:1);
+          const contrast=tonal&&j!==rows?mix(1,rippleInk(f,e,a,power),tonal):1;
+          alpha*=.45+.55*contrast;
+          const grit=(1-f.open)*clamp(power*1.7*contrast)*(j===rows?0:1);
           const glint=sin(.39*i+.79*j+.75*f.gustPhase+sin(.16*i+1.3*j));
           alpha*=1-grit*(.14+.24*glint);
           stroke(c,deep,(j%(stride*3)?1.18:1.67)*(1-.16*grit),mix(alpha,openInk(f,j),f.open));
@@ -684,6 +686,15 @@ function section(c,f){
             const u=min(i+2,endi);
             line(c,mix(x0,front,i/cols),inside[i]-1.1,mix(x0,front,u/cols),inside[u]-1.1,
               paper,1.25,grit*(glint-.1)*.74);
+          }
+          // Follow the surface between sampled points without displacing it.
+          if(tonal && grit>.06 && i+6<cols && a>f.shore+5 && a<n-4){
+            const slope=windWave(f,e,a), tint=tonal*grit;
+            const u=2+.93*slope+.33*sin(.81*i+1.38*j+.88*f.gustPhase),k=i+floor(u);
+            const x=mix(x0,front,(i+u)/cols),y=mix(inside[k],inside[k+1],u-floor(u));
+            const dx=1.48+.51*sin(.246*i+1.33*j+.67*f.gustPhase);
+            line(c,x-dx,y+.62,x+dx,y+.43,ink,1.09,tint*(.24+.15*slope));
+            line(c,x-dx*.8,y-.41,x+dx*.63,y-.66,paper,.89,tint*(.43+.25*slope)*f.sheen);
           }
           // Same diffuse highlights in the section. Keep the cut face and wall dry.
           if(f.sheen*grit>.04 && i+5<cols && a>f.shore+5 && a<n-5){
@@ -1242,7 +1253,29 @@ function catchLight(c,f,A,cx,mid,C,h,seed,energy,bloom,fold,detail,along,cross){
   }
 }
 
-function creases(c,f){
+// Trial 9. Only change the fine ink in retained water. Once a swell can
+// run up to the slots, leave the previous breaking and wash drawing alone.
+// Fade at very low wind and when the existing ink is already strongly driven.
+function shelteredInk(f){
+  return ease(.04,.94,retained-f.m-1.6*f.amp)*ease(.035,.245,f.strength)
+    *(1-ease(.38,.91,f.strength));
+}
+// Project the varying sky reflection on the same wind field as the water.
+// The windward edge can switch sides. Work in metres, not screen space,
+// so the broad smooth patches stay in the same places in both projections.
+function rippleInk(f,e,n,access){
+  const a=f.ue*e+f.un*n,b=f.un*e-f.ue*n,p=f.gustPhase;
+  const w=.106*a+.212*p+.92*sin(.103*b+.35*sin(.043*a+.07*p));
+  const roll=.51*sin(w)+.30*cos(.177*b-.068*a-.129*p+.77*sin(w))
+            +.19*sin(.218*a+.135*b+.393*p+.83*cos(.17*b));
+  const fetch=clamp(access/max(.001,f.strength));
+  const beach=ease(5,52,n-f.shore+6.5*roll);
+  const pool=ease(.32,.83,fetch+.147*roll-.073*(1-beach));
+  const streak=ease(-.39,.68,roll);
+  return .21+(.19+.81*beach)*(.23+.38*streak)+pool*(1.12+.76*streak);
+}
+
+function creases(c,f,tonal){
   if(f.wind<.1||f.open>=1)return;
   const {ue,un,gustPhase:p}=f;
   // Bounds of the mapped pool projected on the wave normal and tangent.
@@ -1272,13 +1305,15 @@ function creases(c,f){
         if(n<1||d<0||e<west(n)||e>east(n))continue;
         const [x,y]=P(e,n,f.inside);
         if(x< -42||x>W+42||y>430)continue;
-        const power=exposure(f,e,n)*patch(f,e,n);
-        const energy=ease(.012,.83,power)*ease(0,7,n)*ease(0,4,d)*ease(0,3.4,min(e-west(n),east(n)-e))*(1-f.open);
+        const access=exposure(f,e,n),power=access*patch(f,e,n);
+        const light=tonal?rippleInk(f,e,n,access):1;
+        const gain=mix(1,light,tonal);
+        const energy=min(1,ease(.012,.83,power)*gain)*ease(0,7,n)*ease(0,4,d)*ease(0,3.4,min(e-west(n),east(n)-e))*(1-f.open);
         if(energy<.012)continue;
         const bloom=.55+.30*sin(.61*p+27*seed+3*run)+.15*cos(.34*p+1.73*b+drift);
         const signal=(.23+.77*bloom)*energy;
         if(signal<.02)continue;
-        const half=step*(.21+.26*bloom+.11*skew+.074*fold);
+        const half=step*(.21+.26*bloom+.11*skew+.074*fold)*(1-tonal*(.044+.17*seed));
         const lean=.31*skew+.17*bend+.17*cos(.81*b+.34*p+drift);
         // Project a local tangent with slightly different curvature at each end.
         const alongW=f.ue*e+f.un*n,crossW=f.un*e-f.ue*n;
@@ -1287,18 +1322,32 @@ function creases(c,f){
         const A=P(e-half*(dn+de*lean),n-half*(-de+dn*lean),z-.022*fold);
         const C=P(e+half*(dn+de*lean),n+half*(-de+dn*lean),z+.024*skew);
         const h=clamp((y-hz)*.0086,.74,2.13)*(.77+.33*weight);
-        const tip=h*(.46+.88*bloom+.53*fold);
+        const tip=h*(.46+.88*bloom+.53*fold)*(1-.27*tonal);
         const mid=(A[1]+C[1])*.5-tip;
         const cx=x+h*skew;
         const alpha=signal*weight*(.85-.13*ease(247,385,y));
         // Pointed brush strokes, with a sliver of pale paper along the crest.
         c.beginPath();c.moveTo(...A);c.quadraticCurveTo(cx,mid,...C);
-        c.quadraticCurveTo(cx+h*skew,mid+h*(2.3+.76*bloom),...A);
-        fill(c,ink,.76*alpha);
+        c.quadraticCurveTo(cx+h*skew,mid+h*(2.3+.76*bloom)*(1-.24*tonal),...A);
+        fill(c,ink,(.76+.178*tonal)*alpha);
         if(r<=1 || seed>=.53){
           c.beginPath();c.moveTo(A[0],A[1]-.16*h);
           c.quadraticCurveTo(cx,mid-.92*h,C[0],C[1]-.14*h);
-          stroke(c,paper,h*(.61+.23*seed),(.79+.18*fold)*alpha);
+          stroke(c,paper,h*(.61+.23*seed),(.79+.18*fold+.17*tonal)*alpha);
+        }
+        // Short companion facets follow the parent crest. Opposite slopes
+        // catch the light at different times, leaving breaks in the ink.
+        const extra=tonal*signal*(.48+.52*weight);
+        if(extra>.045){
+          const twist=sin(4.73*fold+.47*p+seed*19);
+          const lit=ease(-.65,.92,twist+.31*detail);
+          const k=.28+.41*seed;
+          const dx=(C[0]-A[0])*.39,dy=(C[1]-A[1])*.31;
+          const u=mix(A[0],C[0],k)+h*(skew+.73*twist);
+          const v=mix(A[1],C[1],k)+h*(2.73+.69*fold+.56*detail);
+          c.beginPath();c.moveTo(u-dx,v-dy);c.quadraticCurveTo(u+.34*dx,v-h*(.53+.59*lit),u+dx,v+dy);
+          stroke(c,seaInk,(.68+.42*seed)*h,extra*(.24+.34*lit));
+          if(lit>.13)line(c,u-.64*dx,v-.64*dy-1.16*h,u+.7*dx,v+.7*dy-h,paper,h*.89,extra*f.sheen*lit*1.07);
         }
         catchLight(c,f,A,cx,mid,C,h,seed,energy,bloom,fold,detail,alongW,crossW);
       }
@@ -1338,6 +1387,7 @@ function insideLines(c,f){
   let g=c.createLinearGradient(0,214,0,433);
   g.addColorStop(0,'#c4dcd5');g.addColorStop(.58,'#cfe0d6');g.addColorStop(1,'#e5e6cd');
   c.globalAlpha=liquid;c.fillStyle=g;c.fillRect(0,164,W,H);c.globalAlpha=1;
+  const tonal=shelteredInk(f);
   let r=random(241),heads=[];for(let j=-81;j<=96;j++)heads.push(crest(f,j));
   for(let y=206,j=0;y<=437;y+=(f.compact?6.5:4.2)+(y-206)*.018,j++){
     let row=[];
@@ -1359,11 +1409,13 @@ function insideLines(c,f){
       const [e,n]=ray(row[(a+b)>>1][0],y,f.inside);
       let alpha=(.055+.23*clamp(exposure(f,e,n)+.34*f.open))*(.41+.59*r());
       alpha*=.90+.10*clamp(exposure(f,e,n)*1.6)*sin(.77*f.gustPhase+e*.73+j*1.7);
+      // Let the broader etched lines recede between packets of ripples.
+      if(tonal)alpha*=mix(1,.27+.33*rippleInk(f,e,n,exposure(f,e,n)),tonal);
       path(c,row.slice(a,b+1));stroke(c,j%4===0?deep:ink,j%4===0?1.13:.91,alpha*liquid);
       if(r()>.58)segment(c,row[b-2],row[b],paper,1.20,alpha*liquid)
     }
   }
-  creases(c,f);innerWash(c,f);c.restore()
+  creases(c,f,tonal);innerWash(c,f);c.restore()
 }
 // Trial 2. Only the eastern outer face. Sample recent local contacts with the
 // wall at earlier wave phases. This is an optical footprint, never a head
